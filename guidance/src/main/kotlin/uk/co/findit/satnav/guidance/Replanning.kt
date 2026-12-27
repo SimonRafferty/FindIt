@@ -1,0 +1,263 @@
+package uk.co.findit.satnav.guidance
+
+import java.time.LocalDateTime
+import uk.co.findit.satnav.core.Dimension
+import uk.co.findit.satnav.core.Fixed
+import uk.co.findit.satnav.core.Flat
+import uk.co.findit.satnav.core.Geo
+import uk.co.findit.satnav.core.LatLon
+import uk.co.findit.satnav.core.ProblemAhead
+import uk.co.findit.satnav.core.RecordKind
+import uk.co.findit.satnav.core.Requests
+import uk.co.findit.satnav.core.Route
+import uk.co.findit.satnav.core.Stretch
+import uk.co.findit.satnav.core.Units
+import uk.co.findit.satnav.core.VehicleFigures
+
+enum class Reason { LEFT_ROUTE, PROBLEM, SKIPPED }
+
+/** One way to ask for the new route. */
+data class Attempt(
+    /** Null: any direction, so also turning round. */
+    val headingDeg: Double?,
+    val exclusions: List<Requests.Exclusion>,
+    val mayTurnRound: Boolean,
+)
+
+/** A plan the app must ask the planner for, from [from] to the trip's stops from [firstStop] on. Answer with [Guidance.planned]. */
+class ReplanRequest(
+    val id: Int, val reason: Reason, val from: LatLon, val firstStop: Int, val attempts: List<Attempt>,
+    /** What made it necessary, for [Reason.PROBLEM]. */
+    val problem: RoadProblem? = null,
+    /** The way the vehicle faces, also at a standstill. */
+    private val facingDeg: Double? = null,
+) {
+    class Choice(val route: Route, val turnsRound: Boolean)
+
+    /**
+     * Tries the [attempts] in order and gives the first good answer: forwards if there is any way
+     * forwards, turning round only when there is none. [plan] asks the planner, and gives null for "no
+     * route"; it may be slow, so call this on the routing thread.
+     */
+    fun choose(plan: (Attempt) -> Route?): Choice? {
+        for (a in attempts) {
+            val route = plan(a) ?: continue
+            val turns = turnsRound(route, attempts.first().headingDeg ?: facingDeg)
+            if (!turns || a.mayTurnRound) return Choice(route, turns)
+        }
+        return null
+    }
+
+    companion object {
+        /** Does it begin backwards, or double back on itself before the first stop? */
+        fun turnsRound(route: Route, headingDeg: Double?): Boolean {
+            val leg = route.legs.first()
+            val pts = leg.points
+            val length = Flat.length(pts)
+            if (headingDeg != null && length > 5) {
+                val begins = Geo.bearingDegrees(pts.first(), Flat.at(pts, minOf(15.0, length)))
+                if (Flat.angle(begins, headingDeg) > 120) return true
+            }
+            if (leg.manoeuvres.any { it.type == 12 || it.type == 13 }) return true
+            var last: Double? = null
+            for (k in 1 until pts.size) {
+                if (Flat.metres(pts[k - 1], pts[k]) < 0.5) continue
+                val b = Geo.bearingDegrees(pts[k - 1], pts[k])
+                if (last?.let { Flat.angle(it, b) > 170 } == true) return true
+                last = b
+            }
+            return false
+        }
+    }
+}
+
+/** A closure or limit that this vehicle may not pass. Only certain ones, with a known road, belong here. */
+class RoadProblem(
+    /** The same problem must keep its id. */
+    val id: String,
+    val kind: Kind,
+    /** "A38" or "Mill Lane"; null if it has no name. */
+    val road: String?,
+    val line: List<LatLon>,
+    /** Compass directions in which it is barred, at any point of [line] as drawn; null = both ways. */
+    val barredHeadingDeg: Double? = null,
+    /** The limit in words, "ten feet six". */
+    val limit: String? = null,
+    /** UK time: does it apply then? */
+    val inForce: (LocalDateTime) -> Boolean = { true },
+) {
+    enum class Kind { CLOSURE, INCIDENT, HEIGHT, WIDTH, LENGTH, WEIGHT }
+
+    /** "Road closed ahead on the A thirty-eight." */
+    val sentence: String
+        get() {
+            val where = road?.let { " on ${Phrases.roadText(it)}" }.orEmpty()
+            return when (kind) {
+                Kind.CLOSURE -> "Road closed ahead$where."
+                Kind.INCIDENT -> "Road blocked ahead$where."
+                else -> "${kind.name.lowercase().replaceFirstChar { it.uppercase() }} limit ahead$where${limit?.let { ", $it" }.orEmpty()}."
+            }
+        }
+
+    internal val middle: LatLon get() = Flat.middle(line)
+
+    companion object {
+        /** From one stretch of core's closures and orders, or null when it doesn't stop this vehicle. */
+        fun of(s: Stretch, v: VehicleFigures): RoadProblem? {
+            val r = s.record
+            if (!r.kind.bars || r.accessOnly || !r.binds(v)) return null
+            val over = r.limits.entries.firstOrNull { (d, limit) -> v.over(d, limit) }
+            val kind = when (over?.key) {
+                Dimension.HEIGHT -> Kind.HEIGHT
+                Dimension.WIDTH -> Kind.WIDTH
+                Dimension.LENGTH -> Kind.LENGTH
+                Dimension.WEIGHT -> Kind.WEIGHT
+                null -> if (r.kind == RecordKind.LIMIT) return null else Kind.CLOSURE
+            }
+            val heading = when (s.dirs) {
+                1 -> s.headingDeg.toDouble()
+                2 -> (s.headingDeg + 180) % 360.0
+                else -> null
+            }
+            return RoadProblem(r.id, kind, r.road, s.line(), heading, over?.let { words(it.key, it.value) }) { r.activeAt(it) }
+        }
+
+        /** For a road that the vehicle has just driven onto: "Width limit six feet six on this road, too narrow for you." */
+        fun here(p: ProblemAhead): String {
+            val r = of(p)
+            val why = when (r.kind) {
+                Kind.CLOSURE, Kind.INCIDENT -> return Fixed.CLOSED_HERE
+                Kind.HEIGHT -> "too low for you"
+                Kind.WIDTH -> "too narrow for you"
+                Kind.LENGTH -> "you are too long for it"
+                Kind.WEIGHT -> "you are too heavy for it"
+            }
+            return "${r.kind.name.lowercase().replaceFirstChar { it.uppercase() }} limit${r.limit?.let { " $it" }.orEmpty()} on this road, $why."
+        }
+
+        /** [here] for all the limits of that road that stop this vehicle. */
+        fun here(all: List<ProblemAhead>): String {
+            val one = worst(all)
+            if (one.size == 1) return here(one[0])
+            val why = if (one.any { it.dimension == Dimension.WEIGHT || it.dimension == null }) "too much for you" else "too small for you"
+            return "${limits(one)} on this road, $why."
+        }
+
+        /** "Height limit seven feet and width limit six feet six ahead on Mill Lane." */
+        fun ahead(all: List<ProblemAhead>): String {
+            val one = worst(all)
+            if (one.size == 1) return of(one[0]).sentence
+            return "${limits(one)} ahead${all.firstNotNullOfOrNull { it.road }?.let { " on ${Phrases.roadText(it)}" }.orEmpty()}."
+        }
+
+        /** "Height limit seven feet", for one that has been said before. */
+        fun reminder(all: List<ProblemAhead>): String = worst(all).let { one ->
+            if (one.size == 1) of(one[0]).let { r -> if (r.kind == Kind.CLOSURE) "Road closed ahead" else limits(one) } else limits(one)
+        }
+
+        /** The lowest limit of each kind. */
+        private fun worst(all: List<ProblemAhead>) = all.groupBy { of(it).kind }.values.map { same -> same.minBy { it.limit ?: Double.MAX_VALUE } }
+
+        internal fun limits(all: List<ProblemAhead>): String {
+            val each = all.map { p -> of(p).let { r -> "${r.kind.name.lowercase()} limit${r.limit?.let { " $it" }.orEmpty()}" } }
+            val said = if (each.size == 1) each[0] else each.dropLast(1).joinToString() + " and " + each.last()
+            return said.replaceFirstChar { it.uppercase() }
+        }
+
+        /** Something found on the road ahead, off the route or without one: see core's RoadAhead. */
+        fun of(p: ProblemAhead): RoadProblem {
+            val kind = when (p.dimension) {
+                Dimension.HEIGHT -> Kind.HEIGHT
+                Dimension.WIDTH -> Kind.WIDTH
+                Dimension.LENGTH -> Kind.LENGTH
+                Dimension.WEIGHT -> Kind.WEIGHT
+                null -> if (p.kind == RecordKind.LIMIT) Kind.WEIGHT else Kind.CLOSURE
+            }
+            return RoadProblem(p.key, kind, p.road, listOf(p.at), limit = p.limit?.let { v -> p.dimension?.let { words(it, v) } })
+        }
+
+        internal fun words(d: Dimension, value: Double): String {
+            if (d == Dimension.WEIGHT) return Units.tonnesText(value * 1000).let { if (it == "1") "1 tonne" else "$it tonnes" }
+            // As signed: to the nearest inch, not rounded up like a vehicle.
+            val inches = Math.round(value / Units.METRES_PER_INCH).toInt()
+            return "${Phrases.words(inches / 12)} feet" + if (inches % 12 > 0) " ${Phrases.words(inches % 12)}" else ""
+        }
+    }
+}
+
+/**
+ * The places where the driver has left a route on purpose. New routes stay away from them until a
+ * new trip is planned or the destination is reached (plan §6a, "Keep the decision").
+ */
+internal class Decisions {
+    private val all = ArrayList<List<Requests.Exclusion>>()
+
+    val everything: List<Requests.Exclusion> get() = all.flatten()
+
+    fun clear() = all.clear()
+
+    /**
+     * @param junctionM where on [route] the vehicle left it
+     * @param trail where it has been since, oldest first
+     * @param turnedBack it turned round on the road itself: then only the way it was going is shut
+     */
+    fun left(route: GuidanceRoute, junctionM: Double, trail: List<LatLon>, turnedBack: Boolean) {
+        val out = ArrayList<Requests.Exclusion>()
+        for (d in OLD_ROUTE_M) {
+            val m = junctionM + d
+            if (m < 0 || m > route.lengthM - 50) continue // the destination's own road must stay open
+            out.add(Requests.Exclusion(route.pointAt(m), if (turnedBack) route.headingAt(m).toInt() % 360 else null))
+        }
+        if (!turnedBack) {
+            // The way back along the road now taken: halfway to the junction, and just behind the vehicle.
+            val junction = route.pointAt(junctionM)
+            val away = trail.filter { Flat.metres(it, junction) > 15 }
+            for (k in setOf(away.size / 2, away.lastIndex)) {
+                val b = away.getOrNull(k) ?: continue
+                val a = away.getOrNull(k - 1) ?: junction
+                if (Flat.metres(a, b) > 2) out.add(Requests.Exclusion(Flat.along(a, b, 0.5), Geo.bearingDegrees(b, a).toInt() % 360))
+            }
+        }
+        all.add(out)
+        if (all.size > MOST) all.removeAt(0)
+    }
+
+    /** Forwards with every decision kept; then, for a dead end only, turning round, first keeping the earlier decisions. */
+    fun attempts(headingDeg: Double?, always: List<Requests.Exclusion>): List<Attempt> = buildList {
+        if (headingDeg != null) add(Attempt(headingDeg, all.flatten() + always, false))
+        else add(Attempt(null, all.flatten() + always, true))
+        if (all.size > 1) add(Attempt(null, all.dropLast(1).flatten() + always, true))
+        add(Attempt(null, always, true))
+    }
+
+    private companion object {
+        /** Metres before and after the junction at which the old route is shut. Rejoining it farther on is fine. */
+        val OLD_ROUTE_M = listOf(-1000.0, -700.0, -400.0, -200.0, -80.0, -30.0, 25.0, 60.0)
+        const val MOST = 10
+    }
+}
+
+/** Taking a better route, found unseen, in place of the one being followed. */
+object Swap {
+    /** How far along [new] it is still [old]. */
+    fun sharedM(new: List<LatLon>, old: List<LatLon>): Double {
+        var m = 0.0
+        var before = new.first()
+        for (q in new) {
+            if (old.size < 2 || Flat.project(q, old).offM > 12) return m
+            m += Flat.metres(before, q)
+            before = q
+        }
+        return m
+    }
+
+    /** Only while the vehicle, [drivenM] on, is on the part that both have. A route that begins backwards has none. */
+    fun fits(sharedM: Double, drivenM: Double): Boolean = sharedM >= LEAST_M && drivenM <= sharedM
+
+    /** Do they part before or at the next turn, [turnM] on? [comparedM]: so much of the old route was looked at. */
+    fun changesTurn(sharedM: Double, turnM: Double, comparedM: Double): Boolean = sharedM < minOf(turnM + BEHIND_M, comparedM - BEHIND_M)
+
+    private const val LEAST_M = 50.0
+    /** Past a turn so far, both have taken it alike. */
+    private const val BEHIND_M = 30.0
+}

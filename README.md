@@ -1,0 +1,67 @@
+# FindIt
+
+A free sat-nav for Android that plans for the real size and weight of your vehicle and works without internet.
+Great Britain only, for phones, tablets and Android head units (Android 8 or later).
+
+- Routes that respect height, width, weight and length limits, for a car, a van, a 4x4 or a trailer
+- The four nearest fuel stations, car parks, cafés, shops and more, with opening times
+- Clean air zones, tolls and charges for your vehicle
+- Green lanes in England and Wales, with the closures and restrictions that are known, and your own trails and tours (GPX)
+- With internet: live road closures, and fuel prices if you enter your own free key
+- No account, no advertising, no tracking
+
+**This is an early version.** Limits, closures and green lanes come from public records that can be wrong, late or
+incomplete. What the road signs say always comes first. A lane shown here is not proof that you may drive it.
+
+| | |
+|---|---|
+| ![Driving, with the route drawn on a tilted map](screenshots/driving.png) | ![A roundabout ahead at night: second exit, 40 yards](screenshots/roundabout-night.png) |
+| Driving | Night, with a roundabout ahead |
+| ![The four nearest fuel stations beside the map](screenshots/nearest-fuel-night.png) | ![Details of a fuel station with a Go button](screenshots/place.png) |
+| The four nearest fuel stations | One of them |
+| ![Search with large keys](screenshots/search.png) | ![FindIt offers to download its maps](screenshots/get-maps.png) |
+| Search | The first start |
+
+The pictures are from a test device with made-up positions and prices.
+
+## Install
+
+1. On the Android device, open the [latest release](https://github.com/SimonRafferty/FindIt/releases/latest) and download the `.apk` file.
+2. Open the file. Android asks once whether your browser may install apps: allow it, then press **Install**.
+   Android may warn that it doesn't know the developer, because FindIt doesn't come from the Play Store. It may take several minutes.
+3. Start FindIt and allow it to use your location.
+4. Press **Download maps** and stay on Wi-Fi: it is about 2 GB, and needs more free space than that while it unpacks. You can stop, and go on later.
+
+A new version installs over the old one and keeps your maps and settings.
+
+## First steps
+
+- **Vehicle:** it starts as an ordinary car. For anything bigger, open the vehicle page and enter its sizes and weight.
+- **Go somewhere:** press the search button and type a place, a postcode or a name such as "Tesco Taunton".
+- **Settings, Online:** closures and fuel prices. National Highways and the government's Fuel Finder each want a free key of your own.
+- **Settings, Import and share:** newer maps, your own GPX files, and copying from one device to another.
+
+## The data
+
+The maps come from [SNData](https://github.com/SimonRafferty/SNData), whose own page lists the sources and their licences:
+mainly © OpenStreetMap contributors, and public sector information under the Open Government Licence v3.0.
+
+## Build it yourself
+
+JDK 21 and the Android SDK (platform 36) are needed. Put `sdk.dir=<path of the SDK>` in a file called `local.properties`, then:
+
+```sh
+./gradlew :app:assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
+```
+
+`core`, `guidance`, `nearby` and `zones` are plain Kotlin; `online` and `trails` are Android libraries; `app` is the app itself.
+An APK that you build has another signature than the released one: uninstall one before you install the other.
+
+## Where it began
+
+The original FindIt ran on a Psion 3c in the 1990s. It told drivers what lay ahead on their journey: road junctions, petrol stations,
+places to eat, banks and more. This FindIt takes its name and its idea from that one, with thanks to Tony Denson and Peter Kitson.
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). Parts by others: [NOTICES.md](NOTICES.md). There is no warranty.

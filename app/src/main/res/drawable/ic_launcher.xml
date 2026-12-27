@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The FindIt direction arrow on yellow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#FFD21F" android:pathData="M48,2 a46,46 0 1,0 0.1,0 z" />
+    <group android:translateX="12" android:translateY="12" android:rotation="40" android:pivotX="36" android:pivotY="36">
+        <path android:fillColor="#0D1216" android:pathData="M36,4 L62,34 L45,34 L45,68 L27,68 L27,34 L10,34 Z" />
+    </group>
+</vector>

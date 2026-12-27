@@ -1,0 +1,791 @@
+FindIt clips 1	22050	1.0
+proceed on the highlighted route	0	31621
+this road is not checked for your vehicle	15811	48709
+watch the signs	40166	24529
+the roads on this part are not checked	52431	40607
+watch for signs	72735	26109
+finding another way	85790	24504
+no way on found yet	98042	25260
+still looking	110672	18135
+no way round found yet	119740	32750
+there is no way round	136115	24759
+there is no short way round	148495	30452
+there is no way on by road from here	163721	41673
+the lane stays	184558	25767
+there is no way past this waypoint, so it stays	197442	60941
+the route has changed	227913	30235
+no way through ahead	243031	24369
+turn around when possible	255216	31750
+new route	271091	19435
+new route, about the same time	280809	40467
+this road is closed	301043	23901
+off-road guidance	312994	25724
+you have arrived	325856	21697
+the lane ends here	336705	22244
+this is as close as you can get	347827	33762
+there is nothing after it on this route	364708	37881
+a charge may apply	383649	28353
+this vehicle may not be allowed there	397826	51122
+lane ends in two hundred yards	423387	42285
+lane ends in two hundred metres	444530	45587
+you have left the lane	467324	27567
+a stop can't be reached, so it is left out	481108	51601
+going as close as possible	506909	32289
+this route enters a charging zone	523054	46669
+this route uses a toll road	546389	37107
+a charge may apply ahead	564943	32400
+an area ahead may not allow this vehicle	581143	58773
+crossing a road ahead	610530	24335
+in a quarter of a mile, at the roundabout, take the second exit, a thirty-eight	622698	104819
+turn left, back onto the lane	675108	46857
+turn right, back onto the lane	698537	42379
+straight on, back onto the lane	719727	48647
+back onto the lane	744051	27945
+straight on	758024	20912
+turn left onto the road	768480	35791
+turn right onto the road	786376	30130
+straight on, along the road	801441	38688
+size limit ahead	820785	23985
+size limit on this road	832778	38875
+too low for you	852216	25628
+too narrow for you	865030	21096
+too short for you	875578	23218
+too heavy for you	887187	21707
+location saved as favourite one	898041	45358
+location saved as favourite two	920720	49311
+location saved as favourite three	945376	47068
+location saved as favourite four	968910	51431
+location saved as favourite five	994626	47699
+new route, one minute longer	1018476	35138
+new route, two minutes longer	1036045	38477
+faster route, saves two minutes	1055284	40144
+new route, three minutes longer	1075356	44422
+faster route, saves three minutes	1097567	44490
+new route, four minutes longer	1119812	35265
+faster route, saves four minutes	1137445	41033
+new route, five minutes longer	1157962	41304
+faster route, saves five minutes	1178614	43536
+new route, six minutes longer	1200382	35115
+faster route, saves six minutes	1217940	43422
+new route, seven minutes longer	1239651	43428
+faster route, saves seven minutes	1261365	47115
+new route, eight minutes longer	1284923	36745
+faster route, saves eight minutes	1303296	46518
+new route, nine minutes longer	1326555	39170
+faster route, saves nine minutes	1346140	42302
+new route, ten minutes longer	1367291	40227
+faster route, saves ten minutes	1387405	42116
+new route, eleven minutes longer	1408463	41154
+faster route, saves eleven minutes	1429040	41009
+new route, twelve minutes longer	1449545	40099
+faster route, saves twelve minutes	1469595	47687
+new route, thirteen minutes longer	1493439	45348
+faster route, saves thirteen minutes	1516113	50382
+new route, fourteen minutes longer	1541304	41624
+faster route, saves fourteen minutes	1562116	51604
+new route, fifteen minutes longer	1587918	45826
+faster route, saves fifteen minutes	1610831	47527
+new route, sixteen minutes longer	1634595	53805
+faster route, saves sixteen minutes	1661498	45307
+new route, seventeen minutes longer	1684152	42691
+faster route, saves seventeen minutes	1705498	48841
+new route, eighteen minutes longer	1729919	42528
+faster route, saves eighteen minutes	1751183	46166
+new route, nineteen minutes longer	1774266	43503
+faster route, saves nineteen minutes	1796018	43478
+new route, twenty minutes longer	1817757	42881
+faster route, saves twenty minutes	1839198	44059
+new route, twenty-one minutes longer	1861228	45946
+faster route, saves twenty-one minutes	1884201	45533
+new route, twenty-two minutes longer	1906968	47831
+faster route, saves twenty-two minutes	1930884	45264
+new route, twenty-three minutes longer	1953516	43488
+faster route, saves twenty-three minutes	1975260	47374
+new route, twenty-four minutes longer	1998947	41392
+faster route, saves twenty-four minutes	2019643	50779
+new route, twenty-five minutes longer	2045033	45049
+faster route, saves twenty-five minutes	2067558	49360
+new route, twenty-six minutes longer	2092238	44074
+faster route, saves twenty-six minutes	2114275	45916
+new route, twenty-seven minutes longer	2137233	47219
+faster route, saves twenty-seven minutes	2160843	49745
+new route, twenty-eight minutes longer	2185716	42522
+faster route, saves twenty-eight minutes	2206977	45582
+new route, twenty-nine minutes longer	2229768	45771
+faster route, saves twenty-nine minutes	2252654	47999
+new route, thirty minutes longer	2276654	40528
+faster route, saves thirty minutes	2296918	43651
+new route, thirty-one minutes longer	2318744	45998
+faster route, saves thirty-one minutes	2341743	46030
+new route, thirty-two minutes longer	2364758	46161
+faster route, saves thirty-two minutes	2387839	47947
+new route, thirty-three minutes longer	2411813	45874
+faster route, saves thirty-three minutes	2434750	46178
+new route, thirty-four minutes longer	2457839	44447
+faster route, saves thirty-four minutes	2480063	45284
+new route, thirty-five minutes longer	2502705	46762
+faster route, saves thirty-five minutes	2526086	43901
+new route, thirty-six minutes longer	2548037	50051
+faster route, saves thirty-six minutes	2573063	46084
+new route, thirty-seven minutes longer	2596105	44755
+faster route, saves thirty-seven minutes	2618483	50072
+new route, thirty-eight minutes longer	2643519	43327
+faster route, saves thirty-eight minutes	2665183	48253
+new route, thirty-nine minutes longer	2689310	46805
+faster route, saves thirty-nine minutes	2712713	48831
+new route, forty minutes longer	2737129	41027
+faster route, saves forty minutes	2757643	48152
+new route, forty-one minutes longer	2781719	46072
+faster route, saves forty-one minutes	2804755	45892
+new route, forty-two minutes longer	2827701	46354
+faster route, saves forty-two minutes	2850878	46109
+new route, forty-three minutes longer	2873933	44607
+faster route, saves forty-three minutes	2896237	52384
+new route, forty-four minutes longer	2922429	47230
+faster route, saves forty-four minutes	2946044	47665
+new route, forty-five minutes longer	2969877	44281
+faster route, saves forty-five minutes	2992018	48490
+new route, forty-six minutes longer	3016263	45459
+faster route, saves forty-six minutes	3038993	46189
+new route, forty-seven minutes longer	3062088	46249
+faster route, saves forty-seven minutes	3085213	49249
+new route, forty-eight minutes longer	3109838	42531
+faster route, saves forty-eight minutes	3131104	49629
+new route, forty-nine minutes longer	3155919	43505
+faster route, saves forty-nine minutes	3177672	50628
+new route, fifty minutes longer	3202986	42626
+faster route, saves fifty minutes	3224299	47561
+new route, fifty-one minutes longer	3248080	48187
+faster route, saves fifty-one minutes	3272174	48673
+new route, fifty-two minutes longer	3296511	56618
+faster route, saves fifty-two minutes	3324820	49092
+new route, fifty-three minutes longer	3349366	44938
+faster route, saves fifty-three minutes	3371835	49700
+new route, fifty-four minutes longer	3396685	44236
+faster route, saves fifty-four minutes	3418803	48699
+new route, fifty-five minutes longer	3443153	50809
+faster route, saves fifty-five minutes	3468558	49537
+new route, fifty-six minutes longer	3493327	49466
+faster route, saves fifty-six minutes	3518060	46330
+new route, fifty-seven minutes longer	3541225	45964
+faster route, saves fifty-seven minutes	3564207	47979
+new route, fifty-eight minutes longer	3588197	43406
+faster route, saves fifty-eight minutes	3609900	48936
+new route, fifty-nine minutes longer	3634368	48838
+faster route, saves fifty-nine minutes	3658787	51476
+new route, sixty minutes longer	3684525	41874
+faster route, saves sixty minutes	3705462	48674
+new route, sixty-one minutes longer	3729799	49819
+faster route, saves sixty-one minutes	3754709	46848
+new route, sixty-two minutes longer	3778133	52119
+faster route, saves sixty-two minutes	3804193	53744
+new route, sixty-three minutes longer	3831065	53115
+faster route, saves sixty-three minutes	3857623	50220
+new route, sixty-four minutes longer	3882733	48283
+faster route, saves sixty-four minutes	3906875	50061
+new route, sixty-five minutes longer	3931906	50589
+faster route, saves sixty-five minutes	3957201	50887
+new route, sixty-six minutes longer	3982645	51729
+faster route, saves sixty-six minutes	4008510	51415
+new route, sixty-seven minutes longer	4034218	50905
+faster route, saves sixty-seven minutes	4059671	46778
+new route, sixty-eight minutes longer	4083060	51854
+faster route, saves sixty-eight minutes	4108987	47540
+new route, sixty-nine minutes longer	4132757	53544
+faster route, saves sixty-nine minutes	4159529	54745
+new route, seventy minutes longer	4186902	42579
+faster route, saves seventy minutes	4208192	46009
+new route, seventy-one minutes longer	4231197	44588
+faster route, saves seventy-one minutes	4253491	46204
+new route, seventy-two minutes longer	4276593	50296
+faster route, saves seventy-two minutes	4301741	54009
+new route, seventy-three minutes longer	4328746	48517
+faster route, saves seventy-three minutes	4353005	50611
+new route, seventy-four minutes longer	4378311	44704
+faster route, saves seventy-four minutes	4400663	48042
+new route, seventy-five minutes longer	4424684	48012
+faster route, saves seventy-five minutes	4448690	48502
+new route, seventy-six minutes longer	4472941	50149
+faster route, saves seventy-six minutes	4498016	51524
+new route, seventy-seven minutes longer	4523778	52366
+faster route, saves seventy-seven minutes	4549961	50357
+new route, seventy-eight minutes longer	4575140	46038
+faster route, saves seventy-eight minutes	4598159	52564
+new route, seventy-nine minutes longer	4624441	49831
+faster route, saves seventy-nine minutes	4649357	53358
+new route, eighty minutes longer	4676036	40373
+faster route, saves eighty minutes	4696223	44875
+new route, eighty-one minutes longer	4718661	43492
+faster route, saves eighty-one minutes	4740407	47725
+new route, eighty-two minutes longer	4764270	45029
+faster route, saves eighty-two minutes	4786785	45838
+new route, eighty-three minutes longer	4809704	43543
+faster route, saves eighty-three minutes	4831476	48844
+new route, eighty-four minutes longer	4855898	46457
+faster route, saves eighty-four minutes	4879127	46713
+new route, eighty-five minutes longer	4902484	46339
+faster route, saves eighty-five minutes	4925654	47110
+new route, eighty-six minutes longer	4949209	40357
+faster route, saves eighty-six minutes	4969388	46447
+new route, eighty-seven minutes longer	4992612	45942
+faster route, saves eighty-seven minutes	5015583	47013
+new route, eighty-eight minutes longer	5039090	42404
+faster route, saves eighty-eight minutes	5060292	44132
+new route, eighty-nine minutes longer	5082358	43196
+faster route, saves eighty-nine minutes	5103956	48654
+new route, ninety minutes longer	5128283	40905
+faster route, saves ninety minutes	5148736	45001
+waypoint a reached	5171237	23475
+skip waypoint a?	5182975	29154
+waypoint b reached	5197552	25740
+skip waypoint b?	5210422	26279
+waypoint c reached	5223562	25521
+skip waypoint c?	5236323	28498
+waypoint d reached	5250572	26323
+skip waypoint d?	5263734	27950
+waypoint e reached	5277709	26231
+skip waypoint e?	5290825	24876
+waypoint f reached	5303263	23740
+skip waypoint f?	5315133	26702
+waypoint g reached	5328484	28326
+skip waypoint g?	5342647	29369
+waypoint h reached	5357332	26101
+skip waypoint h?	5370383	29501
+waypoint i reached	5385134	24612
+skip waypoint i?	5397440	31907
+waypoint j reached	5413394	29069
+skip waypoint j?	5427929	31646
+waypoint k reached	5443752	24278
+skip waypoint k?	5455891	28723
+waypoint l reached	5470253	24181
+skip waypoint l?	5482344	28328
+waypoint m reached	5496508	23268
+skip waypoint m?	5508142	24168
+waypoint n reached	5520226	23006
+skip waypoint n?	5531729	27382
+waypoint o reached	5545420	24166
+skip waypoint o?	5557503	31166
+waypoint p reached	5573086	27404
+skip waypoint p?	5586788	28061
+waypoint q reached	5600819	27613
+skip waypoint q?	5614626	28203
+waypoint r reached	5628728	26694
+skip waypoint r?	5642075	26475
+waypoint s reached	5655313	25008
+skip waypoint s?	5667817	29047
+waypoint t reached	5682341	25721
+skip waypoint t?	5695202	31487
+waypoint u reached	5710946	24774
+skip waypoint u?	5723333	27228
+waypoint v reached	5736947	27840
+skip waypoint v?	5750867	29992
+waypoint w reached	5765863	31928
+skip waypoint w?	5781827	31587
+waypoint x reached	5797621	27772
+skip waypoint x?	5811507	31156
+waypoint y reached	5827085	25834
+skip waypoint y?	5840002	31514
+waypoint z reached	5855759	23747
+skip waypoint z?	5867633	28565
+in fifty yards	5881916	24478
+then in fifty yards	5894155	32378
+in one hundred yards	5910344	29582
+then in one hundred yards	5925135	31926
+in one hundred and fifty yards	5941098	48084
+then in one hundred and fifty yards	5965140	55169
+in two hundred yards	5992725	29148
+then in two hundred yards	6007299	37093
+in two hundred and fifty yards	6025846	43287
+then in two hundred and fifty yards	6047490	55015
+in three hundred yards	6074998	32715
+then in three hundred yards	6091356	36558
+in three hundred and fifty yards	6109635	47532
+then in three hundred and fifty yards	6133401	56126
+in four hundred yards	6161464	31695
+then in four hundred yards	6177312	36529
+in a quarter of a mile	6195577	26646
+then in a quarter of a mile	6208900	38783
+in half a mile	6228292	21438
+then in half a mile	6239011	28881
+in three quarters of a mile	6253452	37773
+then in three quarters of a mile	6272339	38716
+in one mile	6291697	19370
+then in one mile	6301382	23832
+in two miles	6313298	22132
+then in two miles	6324364	33150
+in three miles	6340939	22073
+then in three miles	6351976	28026
+in four miles	6365989	22274
+then in four miles	6377126	28940
+in five miles	6391596	28098
+then in five miles	6405645	29493
+in six miles	6420392	25223
+then in six miles	6433004	29261
+in seven miles	6447635	23375
+then in seven miles	6459323	33701
+in eight miles	6476174	26575
+then in eight miles	6489462	29989
+turn left	6504457	16188
+then turn left	6512551	23942
+turn left onto the lane	6524522	28384
+then turn left onto the lane	6538714	34454
+then turn left onto the road	6555941	31981
+turn right	6571932	18369
+then turn right	6581117	22124
+turn right onto the lane	6592179	30871
+then turn right onto the lane	6607615	37234
+then turn right onto the road	6626232	35310
+bear left	6643887	17769
+then bear left	6652772	23309
+bear left onto the lane	6664427	27254
+then bear left onto the lane	6678054	33592
+bear left onto the road	6694850	24775
+then bear left onto the road	6707238	31472
+bear right	6722974	16960
+then bear right	6731454	22927
+bear right onto the lane	6742918	28050
+then bear right onto the lane	6756943	34930
+bear right onto the road	6774408	26031
+then bear right onto the road	6787424	30547
+turn sharp left	6802698	25420
+then turn sharp left	6815408	31429
+turn sharp left onto the lane	6831123	38451
+then turn sharp left onto the lane	6850349	40013
+turn sharp left onto the road	6870356	42265
+then turn sharp left onto the road	6891489	44580
+turn sharp right	6913779	29489
+then turn sharp right	6928524	32375
+turn sharp right onto the lane	6944712	43312
+then turn sharp right onto the lane	6966368	44629
+turn sharp right onto the road	6988683	41766
+then turn sharp right onto the road	7009566	39997
+turn around	7029565	17947
+then turn around	7038539	23356
+turn around onto the lane	7050217	30682
+then turn around onto the lane	7065558	37802
+turn around onto the road	7084459	29749
+then turn around onto the road	7099334	33201
+keep left	7115935	18636
+then keep left	7125253	22132
+keep left onto the lane	7136319	27391
+then keep left onto the lane	7150015	35753
+keep left onto the road	7167892	28696
+then keep left onto the road	7182240	29732
+keep right	7197106	15821
+then keep right	7205017	20443
+keep right onto the lane	7215239	26967
+then keep right onto the lane	7228723	37096
+keep right onto the road	7247271	29488
+then keep right onto the road	7262015	35062
+keep straight on	7279546	21332
+then keep straight on	7290212	24880
+keep straight on onto the lane	7302652	36967
+then keep straight on onto the lane	7321136	40065
+keep straight on onto the road	7341169	31610
+then keep straight on onto the road	7356974	39235
+take the exit	7376592	19225
+then take the exit	7386205	24909
+take the exit on the right	7398660	31844
+take the first exit at the roundabout	7414582	45469
+then take the first exit at the roundabout	7437317	50218
+at the roundabout, take the first exit	7462426	47920
+take the second exit at the roundabout	7486386	44650
+then take the second exit at the roundabout	7508711	46282
+at the roundabout, take the second exit	7531852	51382
+take the third exit at the roundabout	7557543	45228
+then take the third exit at the roundabout	7580157	49341
+at the roundabout, take the third exit	7604828	52669
+take the fourth exit at the roundabout	7631163	43808
+then take the fourth exit at the roundabout	7653067	51226
+at the roundabout, take the fourth exit	7678680	52324
+take the fifth exit at the roundabout	7704842	44628
+then take the fifth exit at the roundabout	7727156	48350
+at the roundabout, take the fifth exit	7751331	52377
+take the sixth exit at the roundabout	7777520	47380
+then take the sixth exit at the roundabout	7801210	47635
+at the roundabout, take the sixth exit	7825028	55909
+take the seventh exit at the roundabout	7852983	49729
+then take the seventh exit at the roundabout	7877848	48729
+at the roundabout, take the seventh exit	7902213	52396
+take the eighth exit at the roundabout	7928411	45775
+then take the eighth exit at the roundabout	7951299	48709
+at the roundabout, take the eighth exit	7975654	48049
+take the ninth exit at the roundabout	7999679	49911
+then take the ninth exit at the roundabout	8024635	49967
+at the roundabout, take the ninth exit	8049619	51978
+take the tenth exit at the roundabout	8075608	43605
+then take the tenth exit at the roundabout	8097411	47379
+at the roundabout, take the tenth exit	8121101	53194
+go straight on at the roundabout	8147698	42033
+then go straight on at the roundabout	8168715	43095
+at the roundabout, go straight on	8190263	45290
+turn left at the roundabout	8212908	32337
+then turn left at the roundabout	8229077	38873
+at the roundabout, turn left	8248514	43579
+turn right at the roundabout	8270304	36385
+then turn right at the roundabout	8288497	37353
+at the roundabout, turn right	8307174	44743
+board the ferry	8329546	16836
+cross the road	8337964	17216
+then cross the road	8346572	21536
+waypoint a is ahead	8357340	24137
+then waypoint a is ahead	8369409	27056
+waypoint b is ahead	8382937	21764
+then waypoint b is ahead	8393819	32576
+waypoint c is ahead	8410107	28594
+then waypoint c is ahead	8424404	29127
+waypoint d is ahead	8438968	27298
+then waypoint d is ahead	8452617	31771
+waypoint e is ahead	8468503	26642
+then waypoint e is ahead	8481824	30620
+waypoint f is ahead	8497134	31809
+then waypoint f is ahead	8513039	32057
+waypoint g is ahead	8529068	29138
+then waypoint g is ahead	8543637	30335
+waypoint h is ahead	8558805	27727
+then waypoint h is ahead	8572669	34086
+waypoint i is ahead	8589712	22744
+then waypoint i is ahead	8601084	32012
+waypoint j is ahead	8617090	27195
+then waypoint j is ahead	8630688	33056
+waypoint k is ahead	8647216	26446
+then waypoint k is ahead	8660439	34357
+waypoint l is ahead	8677618	31139
+then waypoint l is ahead	8693188	32560
+waypoint m is ahead	8709468	27141
+then waypoint m is ahead	8723039	31803
+waypoint n is ahead	8738941	28709
+then waypoint n is ahead	8753296	30407
+waypoint o is ahead	8768500	28304
+then waypoint o is ahead	8782652	30919
+waypoint p is ahead	8798112	27341
+then waypoint p is ahead	8811783	31293
+waypoint q is ahead	8827430	29086
+then waypoint q is ahead	8841973	35753
+waypoint r is ahead	8859850	27146
+then waypoint r is ahead	8873423	31614
+waypoint s is ahead	8889230	29613
+then waypoint s is ahead	8904037	30941
+waypoint t is ahead	8919508	27825
+then waypoint t is ahead	8933421	30949
+waypoint u is ahead	8948896	29486
+then waypoint u is ahead	8963639	31743
+waypoint v is ahead	8979511	27962
+then waypoint v is ahead	8993492	32206
+waypoint w is ahead	9009595	33229
+then waypoint w is ahead	9026210	34200
+waypoint x is ahead	9043310	26584
+then waypoint x is ahead	9056602	31025
+waypoint y is ahead	9072115	30616
+then waypoint y is ahead	9087423	36088
+waypoint z is ahead	9105467	27979
+then waypoint z is ahead	9119457	32027
+the lane starts ahead	9135471	27703
+then the lane starts ahead	9149323	33752
+waypoint a is on the left	9166199	27846
+then waypoint a is on the left	9180122	34798
+waypoint b is on the left	9197521	33542
+then waypoint b is on the left	9214292	36587
+waypoint c is on the left	9232586	32141
+then waypoint c is on the left	9248657	38837
+waypoint d is on the left	9268076	33874
+then waypoint d is on the left	9285013	32268
+waypoint e is on the left	9301147	31577
+then waypoint e is on the left	9316936	33357
+waypoint f is on the left	9333615	30412
+then waypoint f is on the left	9348821	36788
+waypoint g is on the left	9367215	34358
+then waypoint g is on the left	9384394	41259
+waypoint h is on the left	9405024	33858
+then waypoint h is on the left	9421953	39029
+waypoint i is on the left	9441468	30752
+then waypoint i is on the left	9456844	37961
+waypoint j is on the left	9475825	36676
+then waypoint j is on the left	9494163	35520
+waypoint k is on the left	9511923	32646
+then waypoint k is on the left	9528246	38463
+waypoint l is on the left	9547478	35365
+then waypoint l is on the left	9565161	34333
+waypoint m is on the left	9582328	33731
+then waypoint m is on the left	9599194	37966
+waypoint n is on the left	9618177	30479
+then waypoint n is on the left	9633417	33861
+waypoint o is on the left	9650348	29653
+then waypoint o is on the left	9665175	38760
+waypoint p is on the left	9684555	31254
+then waypoint p is on the left	9700182	37997
+waypoint q is on the left	9719181	32877
+then waypoint q is on the left	9735620	36940
+waypoint r is on the left	9754090	30674
+then waypoint r is on the left	9769427	34447
+waypoint s is on the left	9786651	31289
+then waypoint s is on the left	9802296	38150
+waypoint t is on the left	9821371	36422
+then waypoint t is on the left	9839582	40831
+waypoint u is on the left	9859998	31672
+then waypoint u is on the left	9875834	33743
+waypoint v is on the left	9892706	34219
+then waypoint v is on the left	9909816	40768
+waypoint w is on the left	9930200	35920
+then waypoint w is on the left	9948160	44354
+waypoint x is on the left	9970337	27475
+then waypoint x is on the left	9984075	36687
+waypoint y is on the left	10002419	35146
+then waypoint y is on the left	10019992	39021
+waypoint z is on the left	10039503	34714
+then waypoint z is on the left	10056860	37532
+the lane starts on the left	10075626	31910
+then the lane starts on the left	10091581	39133
+waypoint a is on the right	10111148	32170
+then waypoint a is on the right	10127233	33093
+waypoint b is on the right	10143780	29684
+then waypoint b is on the right	10158622	36327
+waypoint c is on the right	10176786	29768
+then waypoint c is on the right	10191670	35723
+waypoint d is on the right	10209532	34966
+then waypoint d is on the right	10227015	38257
+waypoint e is on the right	10246144	27960
+then waypoint e is on the right	10260124	35822
+waypoint f is on the right	10278035	32389
+then waypoint f is on the right	10294230	40190
+waypoint g is on the right	10314325	35634
+then waypoint g is on the right	10332142	36704
+waypoint h is on the right	10350494	31153
+then waypoint h is on the right	10366071	34517
+waypoint i is on the right	10383330	30579
+then waypoint i is on the right	10398620	34781
+waypoint j is on the right	10416011	36471
+then waypoint j is on the right	10434247	40642
+waypoint k is on the right	10454568	28716
+then waypoint k is on the right	10468926	33664
+waypoint l is on the right	10485758	31794
+then waypoint l is on the right	10501655	37139
+waypoint m is on the right	10520225	32658
+then waypoint m is on the right	10536554	35531
+waypoint n is on the right	10554320	29910
+then waypoint n is on the right	10569275	30931
+waypoint o is on the right	10584741	30566
+then waypoint o is on the right	10600024	35101
+waypoint p is on the right	10617575	31347
+then waypoint p is on the right	10633249	39858
+waypoint q is on the right	10653178	32177
+then waypoint q is on the right	10669267	36198
+waypoint r is on the right	10687366	29677
+then waypoint r is on the right	10702205	32897
+waypoint s is on the right	10718654	30503
+then waypoint s is on the right	10733906	35997
+waypoint t is on the right	10751905	31571
+then waypoint t is on the right	10767691	34655
+waypoint u is on the right	10785019	29295
+then waypoint u is on the right	10799667	35434
+waypoint v is on the right	10817384	30840
+then waypoint v is on the right	10832804	33037
+waypoint w is on the right	10849323	38316
+then waypoint w is on the right	10868481	43322
+waypoint x is on the right	10890142	27722
+then waypoint x is on the right	10904003	34894
+waypoint y is on the right	10921450	32621
+then waypoint y is on the right	10937761	36472
+waypoint z is on the right	10955997	32580
+then waypoint z is on the right	10972287	39458
+the lane starts on the right	10992016	35129
+then the lane starts on the right	11009581	39512
+your destination is ahead	11029337	32666
+then your destination is ahead	11045670	37178
+your destination is on the left	11064259	34597
+then your destination is on the left	11081558	43312
+your destination is on the right	11103214	40100
+then your destination is on the right	11123264	42850
+the route ends	11144689	19494
+then the route ends	11154436	23090
+at the roundabout	11165981	22084
+in fifty metres	11177023	26367
+then in fifty metres	11190207	39889
+in one hundred metres	11210152	27212
+then in one hundred metres	11223758	30292
+in one hundred and fifty metres	11238904	47062
+then in one hundred and fifty metres	11262435	54318
+in two hundred metres	11289594	31420
+then in two hundred metres	11305304	31796
+in two hundred and fifty metres	11321202	42043
+then in two hundred and fifty metres	11342224	52623
+in three hundred metres	11368536	32377
+then in three hundred metres	11384725	32993
+in three hundred and fifty metres	11401222	45526
+then in three hundred and fifty metres	11423985	53218
+in four hundred metres	11450594	29684
+then in four hundred metres	11465436	39525
+in four hundred and fifty metres	11485199	43906
+then in four hundred and fifty metres	11507152	54099
+in five hundred metres	11534202	30290
+then in five hundred metres	11549347	40215
+in five hundred and fifty metres	11569455	49919
+then in five hundred and fifty metres	11594415	54227
+in six hundred metres	11621529	31130
+then in six hundred metres	11637094	35395
+in six hundred and fifty metres	11654792	51574
+then in six hundred and fifty metres	11680579	53883
+in seven hundred metres	11707521	32447
+then in seven hundred metres	11723745	33463
+in seven hundred and fifty metres	11740477	48001
+then in seven hundred and fifty metres	11764478	54825
+in eight hundred metres	11791891	30552
+then in eight hundred metres	11807167	32068
+in eight hundred and fifty metres	11823201	42774
+then in eight hundred and fifty metres	11844588	51546
+in nine hundred metres	11870361	34736
+then in nine hundred metres	11887729	42363
+in nine hundred and fifty metres	11908911	48196
+then in nine hundred and fifty metres	11933009	54466
+in one kilometre	11960242	23891
+then in one kilometre	11972188	25613
+in one and a half kilometres	11984995	34378
+then in one and a half kilometres	12002184	40422
+in two kilometres	12022395	23773
+then in two kilometres	12034282	28548
+in two and a half kilometres	12048556	35514
+then in two and a half kilometres	12066313	46641
+in three kilometres	12089634	28840
+then in three kilometres	12104054	28313
+in three and a half kilometres	12118211	40610
+then in three and a half kilometres	12138516	45248
+in four kilometres	12161140	26774
+then in four kilometres	12174527	30763
+in four and a half kilometres	12189909	39328
+then in four and a half kilometres	12209573	40651
+in five kilometres	12229899	27876
+then in five kilometres	12243837	34623
+in five and a half kilometres	12261149	36812
+then in five and a half kilometres	12279555	44386
+in six kilometres	12301748	31121
+then in six kilometres	12317309	33807
+in six and a half kilometres	12334213	42051
+then in six and a half kilometres	12355239	40879
+in seven kilometres	12375679	27754
+then in seven kilometres	12389556	36528
+in seven and a half kilometres	12407820	37155
+then in seven and a half kilometres	12426398	44650
+in eight kilometres	12448723	28744
+then in eight kilometres	12463095	33695
+in eight and a half kilometres	12479943	37195
+then in eight and a half kilometres	12498541	43459
+in nine kilometres	12520271	27002
+then in nine kilometres	12533772	35618
+in nine and a half kilometres	12551581	41828
+then in nine and a half kilometres	12572495	45081
+in ten kilometres	12595036	26531
+then in ten kilometres	12608302	31513
+in ten and a half kilometres	12624059	40032
+then in ten and a half kilometres	12644075	46078
+in eleven kilometres	12667114	32451
+then in eleven kilometres	12683340	35411
+in eleven and a half kilometres	12701046	40753
+then in eleven and a half kilometres	12721423	40632
+in twelve kilometres	12741739	31130
+then in twelve kilometres	12757304	30483
+use the left lane	12772546	25875
+use the right lane	12785484	23203
+use the left two lanes	12797086	33004
+use the middle lane	12813588	21771
+use the right two lanes	12824474	32369
+use the left three lanes	12840659	33392
+use the second lane from the left	12857355	38394
+use the middle two lanes	12876552	30449
+use the right three lanes	12891777	32734
+use the third lane from the left	12908144	37959
+use the left four lanes	12927124	31238
+use the middle three lanes	12942743	34845
+use the right four lanes	12960166	32602
+use the fourth lane from the left	12976467	37941
+use the left five lanes	12995438	37909
+use the middle four lanes	13014393	26489
+use the right five lanes	13027638	31048
+use the fifth lane from the left	13043162	37009
+use the left six lanes	13061667	36506
+use the middle five lanes	13079920	29749
+use the right six lanes	13094795	30322
+use the sixth lane from the left	13109956	39165
+use the left seven lanes	13129539	33157
+use the middle six lanes	13146118	30459
+use the right seven lanes	13161348	31478
+use the seventh lane from the left	13177087	38403
+use the left eight lanes	13196289	31950
+use the middle seven lanes	13212264	31897
+use the right eight lanes	13228213	32889
+use the eighth lane from the left	13244658	37371
+height limit ahead	13263344	23030
+height limit on this road, too low for you	13274859	48873
+width limit ahead	13299296	20297
+width limit on this road, too narrow for you	13309445	50860
+length limit ahead	13334875	23855
+length limit on this road, you are too long for it	13346803	54847
+weight limit ahead	13374227	22185
+weight limit on this road, you are too heavy for it	13385320	57221
+road closed ahead	13413931	23410
+road blocked ahead	13425636	21414
+you are too long for it	13436343	26630
+you are too heavy for it	13449658	32723
+ahead	13466020	5204
+on this road	13468622	31173
+too small for you	13484209	22923
+too much for you	13495671	23676
+please say yes or no	13507509	32068
+sorry, i didn't catch that. please say it again	13523543	65483
+sorry, i didn't catch that	13556285	35941
+ok, nothing has changed	13574256	39008
+shall i go there?	13593760	19353
+shall i add it as a stop?	13603437	27275
+shall i change the destination?	13617075	36354
+is that right?	13635252	20061
+cancel the route?	13645283	20412
+route cancelled	13655489	21324
+where would you like to go?	13666151	32261
+i can't find one near here	13682282	30980
+i can't find one near there	13697772	32521
+what are you looking for?	13714033	24955
+say a kind of place, a shop, an address or a town	13726511	65984
+in which area?	13759503	24246
+say a town, or nearest	13771626	33982
+which town?	13788617	17864
+which one?	13797549	12813
+say its name, or nearest	13803956	47897
+which street, and what number?	13827905	35395
+campsite	13845603	16127
+motorhome services	13853667	28825
+tyres	13868080	59136
+garage	13897648	14866
+car parts	13905081	17415
+fuel	13913789	11213
+lpg	13919396	15489
+ev charging	13927141	19504
+car park	13936893	16240
+toilets	13945013	14678
+cafe	13952352	10976
+fast food	13957840	19653
+restaurant	13967667	16272
+pub	13975803	23463
+hotel	13987535	12541
+supermarket	13993806	18403
+convenience store	14003008	25477
+cash machine	14015747	22468
+bank	14026981	9559
+post office	14031761	18845
+pharmacy	14041184	14485
+hospital	14048427	13706
+doctor	14055280	10419
+dentist	14060490	13726
+vet	14067353	27922
+police station	14081314	25178
+diy	14093903	19826
+outdoor shop	14103816	22488
+car wash	14115060	16544
+motorway services	14123332	25326
+picnic site	14135995	18777
+viewpoint	14145384	14995
+attraction	14152882	13468
+railway station	14159616	21954
+airport	14170593	13677
+golf course	14177432	21298
+school	14188081	14526
+church	14195344	13723
+recycling centre	14202206	23013

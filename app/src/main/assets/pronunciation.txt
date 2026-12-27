@@ -1,0 +1,14 @@
+# Names the voices say wrongly, and how to write them so that they are said well. One in a line:
+#     Name = as spoken
+# Only what is spoken changes, never the map or the search. Capitals don't matter. A line can also hold several words.
+# Only names whose pronunciation is documented: these are from Wikipedia's article on each town, seen on 2026-12-25.
+Steyning = Stenning
+Reading = Redding
+Bicester = Bister
+Frome = Froom
+Belvoir = Beaver
+Towcester = Toaster
+Keighley = Keethley
+Leominster = Lemster
+Beaulieu = Bewley
+Fowey = Foy

@@ -1,0 +1,134 @@
+{
+ "shield-motorway": {
+  "x": 0,
+  "y": 0,
+  "width": 24,
+  "height": 20,
+  "pixelRatio": 1,
+  "stretchX": [
+   [
+    7,
+    17
+   ]
+  ],
+  "stretchY": [
+   [
+    7,
+    13
+   ]
+  ],
+  "content": [
+   4,
+   3,
+   20,
+   17
+  ]
+ },
+ "shield-trunk": {
+  "x": 24,
+  "y": 0,
+  "width": 24,
+  "height": 20,
+  "pixelRatio": 1,
+  "stretchX": [
+   [
+    7,
+    17
+   ]
+  ],
+  "stretchY": [
+   [
+    7,
+    13
+   ]
+  ],
+  "content": [
+   4,
+   3,
+   20,
+   17
+  ]
+ },
+ "shield-a": {
+  "x": 48,
+  "y": 0,
+  "width": 24,
+  "height": 20,
+  "pixelRatio": 1,
+  "stretchX": [
+   [
+    7,
+    17
+   ]
+  ],
+  "stretchY": [
+   [
+    7,
+    13
+   ]
+  ],
+  "content": [
+   4,
+   3,
+   20,
+   17
+  ]
+ },
+ "shield-b": {
+  "x": 72,
+  "y": 0,
+  "width": 24,
+  "height": 20,
+  "pixelRatio": 1,
+  "stretchX": [
+   [
+    7,
+    17
+   ]
+  ],
+  "stretchY": [
+   [
+    7,
+    13
+   ]
+  ],
+  "content": [
+   4,
+   3,
+   20,
+   17
+  ]
+ },
+ "junction": {
+  "x": 96,
+  "y": 0,
+  "width": 24,
+  "height": 20,
+  "pixelRatio": 1,
+  "stretchX": [
+   [
+    7,
+    17
+   ]
+  ],
+  "stretchY": [
+   [
+    7,
+    13
+   ]
+  ],
+  "content": [
+   4,
+   3,
+   20,
+   17
+  ]
+ },
+ "oneway": {
+  "x": 120,
+  "y": 0,
+  "width": 24,
+  "height": 20,
+  "pixelRatio": 1
+ }
+}
