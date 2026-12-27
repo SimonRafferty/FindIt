@@ -13,7 +13,7 @@ Great Britain only, for phones, tablets and Android head units (Android 8 or lat
 ## Where it began
 
 The original FindIt ran on a Psion 3c in the 1990s. It told drivers what lay ahead on their journey: road junctions, petrol stations,
-places to eat, banks and more. This FindIt takes its name and its idea from that one, with thanks to Tony Denson and Peter Kitson who were the founders of the original project.  I worked on it as a Developer.
+places to eat, banks and more. This FindIt takes its name and its idea from that one, with thanks to Tony Denson and Peter Kitson who were the founders of the original project.  I worked on it as a Developer.  I wrote a version myself which ran on a Psion Series 5.  Unfortunately I accidentally dropped my Series 5 in a canal - and lost the only copy! Doh!  I've missed it ever since - and decided to write a new, more modern implementation for Android.
 
 
 | | |
