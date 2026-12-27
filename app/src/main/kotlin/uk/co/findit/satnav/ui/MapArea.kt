@@ -67,6 +67,7 @@ import uk.co.findit.satnav.core.localAfter
 import uk.co.findit.satnav.core.TwoFingerGesture
 import uk.co.findit.satnav.core.Units
 import uk.co.findit.satnav.trails.Shapes
+import uk.co.findit.satnav.trails.TrailRecorder
 
 private val Alert = Color(0xFFD3121B)
 
@@ -111,7 +112,7 @@ fun MapLayer(model: FindItViewModel, camera: MapCamera, frame: MapFrame, modifie
             camera, wish, home, model.mapFile, model.daytime, route, next, live = model.screen == Screen.MAIN, hidden = model.mapHidden,
             closedIn = model::closedIn, closuresVersion = Triple(model.online.trafficVersion, model.closures, model.vehicle),
             signsIn = model::signsIn, signsVersion = listOf(model.roadsVersion, model.vehicle, model.settings.lengthUnit),
-            lanes = MapLanes(model.trails::onMap, listOf(model.trails.version, model.vehicle, model.settings.showUnverified).takeIf { model.vehicle?.showTrails == true }, lane),
+            lanes = MapLanes(model.trails::onMap, listOf(model.trails.version, model.vehicle, model.settings.showUnverified).takeIf { model.showLanes }, lane),
             zones = model::zoneTints, zonesVersion = model.zonesVersion to model.vehicle,
             onProblem = { problem = it }, modifier = Modifier.fillMaxSize(),
             patienceMs = 20_000L shl attempt, onStuck = { if (attempt < 3) attempt++ },
@@ -267,9 +268,9 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
         val skipHigh = if (skip) maxOf(104 * u, 15 * pxPerMm) else 0f
         val gearHigh = maxOf(84 * u, 13 * pxPerMm)
         val trailsChip = model.trailsOpen && page == null && stopped
-        val recording = page == null && vehicle?.showTrails == true
+        val recording = page == null && (model.showLanes || model.trails.recording != TrailRecorder.State.OFF) // one that is running can always be stopped
         // Below them is Record, or on a lane's page Whole lane. Where the map is too low for a column, they are in a row.
-        val below = 20 * density.density + (if (recording) maxOf(84 * u, 15 * pxPerMm) else if (page != null) maxOf(76 * u, 15 * pxPerMm) else 0f) + 20 * u
+        val below = 20 * density.density + (if (recording) recordHigh(u, pxPerMm) else if (page != null) maxOf(76 * u, 15 * pxPerMm) else 0f) + 20 * u
         val column = skipHigh + 74 * u + (if (extras) gearHigh + 10 * u else 0f) + if (trailsChip) 15 * pxPerMm + 40 * u else 0f
         val inRow = column > tall - below
         var rowHigh by remember { mutableIntStateOf(0) }
@@ -336,7 +337,7 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
                 // Under them all when they are in a row, as nothing is left between them.
                 top = dp(if (inRow) maxOf(skipHigh + rowHigh + 20 * u, if (turn && !upright) 0f else corner.height + 10 * u) else skipHigh + 10 * u),
                 // Standing still they are lower, under New: then beside Record, not behind it.
-                start = dp(if (inRow) 10 * u + (if (extras && recording) maxOf(84 * u, 15 * pxPerMm) + 8 * density.density else 0f) else maxOf(100 * u, 13 * pxPerMm + 20 * u)),
+                start = dp(if (inRow) 10 * u + (if (extras && recording) recordHigh(u, pxPerMm) + 8 * density.density else 0f) else maxOf(100 * u, 13 * pxPerMm + 20 * u)),
                 end = dp(if (inRow && !(turn && !upright)) 10 * u else if (extras) newWide + 12 * u else if (turn && !upright) (if (offRoad != null) 206 else 188) * u else 20 * u),
             ),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(8 * u)),

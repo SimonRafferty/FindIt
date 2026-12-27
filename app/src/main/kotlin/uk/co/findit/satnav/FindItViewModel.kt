@@ -688,6 +688,9 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         panelOpen = true
     }
 
+    /** Green lanes are switched on, and not hidden for this vehicle. */
+    val showLanes: Boolean get() = settings.greenLanes && vehicle?.showTrails == true
+
     /** The nearest four lanes: the user's own, and those found. */
     fun openTrails() {
         touched()
@@ -1019,6 +1022,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         val lanesChanged = new.showUnverified != settings.showUnverified
         val angleChanged = new.aheadAngle != settings.aheadAngle
         val routeChanged = new.route != settings.route
+        if (!new.greenLanes && settings.greenLanes && trailsOpen) closePanel()
         settings = new
         store.saveSettings(new)
         applyGuidance()

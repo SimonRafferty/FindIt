@@ -178,6 +178,10 @@ fun OffRoadBox(view: OffRoadView, position: String?, unit: DistanceUnit, u: Floa
     }
 }
 
+/** What can be pressed of the record button. Its face is smaller: [recordFace]. */
+fun recordHigh(u: Float, pxPerMm: Float) = maxOf(recordFace(u, pxPerMm), 10 * pxPerMm)
+private fun recordFace(u: Float, pxPerMm: Float) = maxOf(42 * u, 7.5f * pxPerMm)
+
 /** A red dot; while recording, a black square in a red ring, with the distance beside it. One tap each way. */
 @Composable
 fun RecordButton(model: FindItViewModel, u: Float, pxPerMm: Float, modifier: Modifier) {
@@ -189,14 +193,14 @@ fun RecordButton(model: FindItViewModel, u: Float, pxPerMm: Float, modifier: Mod
     val red = Color(0xFFD3121B)
     Row(modifier, Arrangement.spacedBy(dp(10 * u)), Alignment.CenterVertically) {
         Canvas(
-            Modifier.size(dp(maxOf(84 * u, 15 * pxPerMm))).clip(CircleShape).press { if (on) trails.stopRecording() else model.record() }
+            Modifier.size(dp(recordHigh(u, pxPerMm))).clip(CircleShape).press { if (on) trails.stopRecording() else model.record() }
                 .semantics { contentDescription = if (on) "Stop recording" else "Record a trail" },
         ) {
-            val r = size.minDimension / 2
+            val r = recordFace(u, pxPerMm) / 2
             drawCircle(Color.White, r)
             if (on) {
                 drawCircle(red, r * 0.9f, style = Stroke(r * 0.18f))
-                drawRect(Color.Black, Offset(r * 0.62f, r * 0.62f), androidx.compose.ui.geometry.Size(r * 0.76f, r * 0.76f))
+                drawRect(Color.Black, center - Offset(r * 0.38f, r * 0.38f), androidx.compose.ui.geometry.Size(r * 0.76f, r * 0.76f))
             } else {
                 drawCircle(Color(0xFF0D1216), r * 0.97f, style = Stroke(r * 0.05f))
                 drawCircle(red, r * 0.55f)

@@ -210,7 +210,7 @@ private fun barButtons(model: FindItViewModel): List<BarButton> {
         poi("Coffee", Icon.coffee, Category.COFFEE),
         poi("Fast food", Icon.fastFood, Category.FAST_FOOD),
         poi("Parking", Icon.parking, Category.PARKING),
-        BarButton("Trails", Icon.trails, selected = model.panelOpen && model.trailsOpen) { model.openTrails() }.takeIf { vehicle?.showTrails == true },
+        BarButton("Trails", Icon.trails, selected = model.panelOpen && model.trailsOpen) { model.openTrails() }.takeIf { model.showLanes },
         BarButton("Recent destinations", Icon.recent, selected = model.panelOpen && model.recentOpen && model.foundPlaces.isEmpty()) { model.openRecent() },
         with(model.trip) {
             val corner = CornerButton.of(model.panelOpen, undo != null, active != null, saved != null)

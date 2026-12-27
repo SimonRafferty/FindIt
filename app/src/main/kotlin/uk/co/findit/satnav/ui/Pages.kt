@@ -343,11 +343,16 @@ private fun Nearest(model: FindItViewModel) {
 @Composable
 private fun LaneSettings(model: FindItViewModel) {
     val s = model.settings
+    Setting(
+        "Green lanes", "Lanes and byways on the map, with a button for the nearest and one to record your own." +
+            if (s.greenLanes && model.vehicle?.showTrails == false) " They are hidden for ${model.vehicle?.name}: see its page in Vehicles." else "",
+    ) { PickOne(listOf(false to "Off", true to "On"), s.greenLanes) { model.update(s.copy(greenLanes = it)) } }
+    if (!s.greenLanes) return
     Setting("My trails and tours", "Recorded, imported or shared with you.") { BigButton("Open") { model.open(Screen.TRAILS) } }
     Setting("Unverified lanes", "Nothing says that vehicles may use these, and they may be private. They are marked ??.") {
         PickOne(listOf(false to "Leave out", true to "Show"), s.showUnverified) { model.update(s.copy(showUnverified = it)) }
     }
-    Setting("Lanes and closures", "The lanes on the map and in the panel are those that no order known to FindIt shuts to this vehicle now. That never means a lane may be used: check the signs, and the council's own list. The Trails button and the record button are there when \"Show trails\" is on for the vehicle.") {}
+    Setting("Lanes and closures", "The lanes on the map and in the panel are those that no order known to FindIt shuts to this vehicle now. That never means a lane may be used: check the signs, and the council's own list.") {}
 }
 
 @Composable

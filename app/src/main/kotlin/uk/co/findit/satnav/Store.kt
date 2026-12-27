@@ -3,6 +3,7 @@ package uk.co.findit.satnav
 import android.content.Context
 import uk.co.findit.satnav.trails.TourItem
 import uk.co.findit.satnav.trails.TrailRef
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -50,6 +51,8 @@ data class Settings(
     /** Sources of live closures that are switched off, by id. */
     val trafficOff: Set<String> = emptySet(),
     val fuelPrices: Boolean = true,
+    /** Green lanes at all: on the map, their button and the one that records. Off for most people. */
+    val greenLanes: Boolean = false,
     /** What the Trails panel lists. */
     val ownTrails: Boolean = true,
     val foundTrails: Boolean = true,
@@ -60,6 +63,7 @@ data class Settings(
 /** Saved vehicles and settings, in app storage (kept apart from the data packages). */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("findit", Context.MODE_PRIVATE)
+    private val hasTrails by lazy { listOf("trails", "tours").any { File(context.filesDir, "trails/$it").list().orEmpty().any { f -> f.endsWith(".json") } } }
 
     /** Never empty: without any of the user's own there is the ordinary car, which isn't stored. */
     fun loadVehicles(): List<Vehicle> {
@@ -106,6 +110,8 @@ class Store(context: Context) {
             handsFree = prefs.getBoolean("handsFree", false),
             trafficOff = prefs.getStringSet("trafficOff", null).orEmpty().toSet(),
             fuelPrices = prefs.getBoolean("fuelPrices", true),
+            // Before 0.23.4 there was no such switch: whoever has trails or tours of their own keeps seeing them.
+            greenLanes = prefs.getBoolean("greenLanes", hasTrails),
             ownTrails = prefs.getBoolean("ownTrails", true),
             foundTrails = prefs.getBoolean("foundTrails", true),
             showUnverified = prefs.getBoolean("showUnverified", false),
@@ -134,6 +140,7 @@ class Store(context: Context) {
             .putBoolean("handsFree", s.handsFree)
             .putStringSet("trafficOff", s.trafficOff)
             .putBoolean("fuelPrices", s.fuelPrices)
+            .putBoolean("greenLanes", s.greenLanes)
             .putBoolean("ownTrails", s.ownTrails)
             .putBoolean("foundTrails", s.foundTrails)
             .putBoolean("showUnverified", s.showUnverified)

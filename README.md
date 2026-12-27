@@ -6,7 +6,7 @@ Great Britain only, for phones, tablets and Android head units (Android 8 or lat
 - Routes that respect height, width, weight and length limits, for a car, a van, a 4x4 or a trailer
 - The four nearest fuel stations, car parks, cafés, shops and more, with opening times
 - Clean air zones, tolls and charges for your vehicle
-- Green lanes in England and Wales, with the closures and restrictions that are known, and your own trails and tours (GPX)
+- Green lanes in England and Wales, with the closures and restrictions that are known, and your own trails and tours (GPX). Off until you switch them on in Settings, Green lanes
 - Primarily designed to work off-line.  Internet access adds: live road closures, and fuel prices if you enter your own free API keys
 - No account, no advertising, no tracking
 

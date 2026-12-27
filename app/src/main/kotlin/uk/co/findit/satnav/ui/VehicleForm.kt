@@ -440,9 +440,9 @@ private fun FuelStep(model: FindItViewModel, draft: VehicleDraft, wrong: Wrong) 
         Note("Not on the V5C: \"Yes\" only if the main parts, such as the engine, haven't been changed.")
         PickOne(unsure, draft.original) { model.draft = draft.copy(original = it) }
 
-        Heading("Trails button")
-        PickOne(listOf(true to "Show trails", false to "Hide trails"), draft.trailsShown) {
-            model.draft = draft.copy(showTrails = it)
+        if (model.settings.greenLanes) {
+            Heading("Green lanes")
+            PickOne(listOf(true to "Show", false to "Hide"), draft.trailsShown) { model.draft = draft.copy(showTrails = it) }
         }
     }
 }
