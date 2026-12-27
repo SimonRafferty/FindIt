@@ -516,7 +516,6 @@ fun ShareRows(model: FindItViewModel) {
         "Files on this device", if (waiting.isNotEmpty()) "New from the computer: ${waiting.joinToString(", ")}" else "From a computer, a USB stick, WhatsApp or another app.",
         "Show", urge = waiting.isNotEmpty(),
     ) { model.openReceived() }
-    Column(Modifier.padding(12.dp)) { Note("App and maps: only for your own devices until the licences are settled.") }
     Line()
     InstalledRows(model)
 }

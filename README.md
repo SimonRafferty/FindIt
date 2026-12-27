@@ -35,7 +35,7 @@ The pictures are from a test device with made-up positions and prices.
 2. Open the file. Android asks once whether your browser may install apps: allow it, then press **Install**.
    Android may warn that it doesn't know the developer, because FindIt doesn't come from the Play Store. It may take several minutes.
 3. Start FindIt and allow it to use your location.
-4. Press **Download maps** and stay on Wi-Fi: it is about 2 GB, and needs more free space than that while it unpacks. You can stop, and go on later.
+4. Press **Download maps** and stay on Wi-Fi: it is about 2.6 GB, and needs more free space than that while it unpacks. You can stop, and go on later.
 
 A new version installs over the old one and keeps your maps and settings.
 

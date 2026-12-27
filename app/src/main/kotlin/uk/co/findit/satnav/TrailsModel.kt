@@ -978,7 +978,7 @@ class TrailsModel(
         private const val ROUGH_S = 3_600.0
         private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
 
-        /** Sending FindIt itself, and its voices, waits until the owner has settled the voices' licences. */
+        /** Whether FindIt itself, and its voices, can be sent to another device. */
         const val SHARE_APP = true
     }
 }

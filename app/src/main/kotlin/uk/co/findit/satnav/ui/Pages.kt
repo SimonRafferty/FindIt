@@ -461,7 +461,7 @@ private fun ProgressBar(done: Long, total: Long) {
 /** Maps by internet: from the first time on a new device to the monthly update. */
 @Composable
 internal fun DownloadRow(model: FindItViewModel) {
-    Setting("Maps by internet", model.updates.state ?: "All of Great Britain, about 2 GB, or only what is new. Use Wi-Fi and keep FindIt open.") {
+    Setting("Maps by internet", model.updates.state ?: "All of Great Britain, about 2.6 GB, or only what is new. Use Wi-Fi and keep FindIt open.") {
         DownloadButtons(model, urge = model.mapFile == null) {}
     }
 }
@@ -494,7 +494,7 @@ internal fun MapsNeeded(model: FindItViewModel, modifier: Modifier) {
     val all = missing.size == 4
     Column(modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(12.dp)).background(LocalPalette.current.ui).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heading(if (all) "FindIt needs its maps" else "Missing: ${missing.joinToString(", ") { it.title }}")
-        Note(model.updates.state ?: "All of Great Britain, about 2 GB. Use Wi-Fi and keep FindIt open. After that it works without internet.")
+        Note(model.updates.state ?: "All of Great Britain, about 2.6 GB. Use Wi-Fi and keep FindIt open. After that it works without internet.")
         DownloadButtons(model, urge = true) {
             BigButton("From another device") { model.open(Screen.SETTINGS) }
             BigButton("Later") { model.offerMaps = false }
