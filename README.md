@@ -7,7 +7,7 @@ Great Britain only, for phones, tablets and Android head units (Android 8 or lat
 - The four nearest fuel stations, car parks, cafés, shops and more, with opening times
 - Clean air zones, tolls and charges for your vehicle
 - Green lanes in England and Wales, with the closures and restrictions that are known, and your own trails and tours (GPX)
-- With internet: live road closures, and fuel prices if you enter your own free API keys
+- Primarily designed to work off-line.  Internet access adds: live road closures, and fuel prices if you enter your own free API keys
 - No account, no advertising, no tracking
 
 ## Where it began
