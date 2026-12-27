@@ -282,7 +282,7 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
         val recording = page == null && (model.showLanes || model.trails.recording != TrailRecorder.State.OFF) // one that is running can always be stopped
         // Below them is Record, or on a lane's page Whole lane. Where the map is too low for a column, they are in a row.
         val below = 20 * density.density + (if (recording) recordHigh(u, pxPerMm) else if (page != null) maxOf(76 * u, 15 * pxPerMm) else 0f) + 20 * u
-        val column = skipHigh + 74 * u + (if (extras) gearHigh + 10 * u else 0f) + if (trailsChip) 15 * pxPerMm + 40 * u else 0f
+        val column = skipHigh + 74 * u + (if (extras) gearHigh + 10 * u else 0f) + if (trailsChip) gearHigh + 10 * u else 0f
         val inRow = column > tall - below
         var rowHigh by remember { mutableIntStateOf(0) }
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(dp(10 * u))) {
@@ -296,22 +296,24 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
             val around = Modifier.padding(start = dp(10 * u), top = if (skip) 0.dp else dp(10 * u))
             val tools = @Composable {
                 Compass({ -camera.shownBearing.toFloat() }, Modifier.size(dp(64 * u)))
-                if (extras) {
-                    Box(
-                        Modifier.size(dp(gearHigh)).clip(RoundedCornerShape(12.dp)).background(palette.ui)
-                            .border(2.dp, palette.line, RoundedCornerShape(12.dp))
-                            .press { model.open(Screen.SETTINGS) }.semantics { contentDescription = "Settings" },
+                // My trails and tours is always under Settings, also where the compass is beside it.
+                if (extras || trailsChip) Column(verticalArrangement = Arrangement.spacedBy(dp(10 * u))) {
+                    if (extras) Box(
+                        Modifier.square(dp(gearHigh)).press { model.open(Screen.SETTINGS) }.semantics { contentDescription = "Settings" },
                         contentAlignment = Alignment.Center,
                     ) { IconView(Icon.settings, Modifier.size(dp(48 * u))) }
+                    if (trailsChip) Box(Modifier.square(dp(gearHigh)).press { model.open(Screen.TRAILS) }, contentAlignment = Alignment.Center) {
+                        SizedText("My trails\n& tours", gearHigh * 0.18f, palette.ink, FontWeight.ExtraBold, maxLines = 2, align = TextAlign.Center)
+                    }
                 }
-                if (trailsChip) Chip("My trails\nand tours", 26 * u, Modifier.press { model.open(Screen.TRAILS) }, tall = 15 * pxPerMm)
             }
-            if (inRow) Row(around.onSizeChanged { rowHigh = it.height }, Arrangement.spacedBy(dp(10 * u)), Alignment.CenterVertically) { tools() }
+            if (inRow) Row(around.onSizeChanged { rowHigh = it.height }, Arrangement.spacedBy(dp(10 * u)), Alignment.Top) { tools() }
             else Column(around, verticalArrangement = Arrangement.spacedBy(dp(10 * u))) { tools() }
         }
 
         // Top right: what to do next, and New under it, only when stopped.
-        val newWide = maxOf(176 * u, 24 * pxPerMm)
+        // As large as Settings, and as far from the edge.
+        val newWide = gearHigh + 10 * u
         var corner by remember { mutableStateOf(IntSize.Zero) }
         Column(Modifier.align(Alignment.TopEnd).onSizeChanged { corner = it }, horizontalAlignment = Alignment.End) {
             if (turn && !upright) sign()
@@ -319,11 +321,10 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
             if (extras && page == null) {
                 val long = model.planning.pausedLong
                 Box(
-                    Modifier.padding(top = if (turn && !upright) dp(8 * u) else 0.dp).size(dp(newWide), dp(maxOf(104 * u, 15 * pxPerMm)))
-                        .clip(RoundedCornerShape(bottomStart = 16.dp, topStart = if (turn && !upright) 16.dp else 0.dp)).background(palette.sign)
+                    Modifier.padding(top = dp(10 * u), end = dp(10 * u)).size(dp(gearHigh)).clip(RoundedCornerShape(12.dp)).background(palette.sign)
                         .press { model.newRoute() },
                     contentAlignment = Alignment.Center,
-                ) { SizedText(if (long) "Resume\nplan" else "New", (if (long) 30 else 46) * u, Color.White, FontWeight.Black, maxLines = 2, align = TextAlign.Center) }
+                ) { SizedText(if (long) "Resume\nplan" else "New", gearHigh * (if (long) 0.22f else 0.36f), Color.White, FontWeight.Black, maxLines = 2, align = TextAlign.Center) }
             }
         }
 
@@ -346,10 +347,10 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
             Modifier.align(Alignment.TopCenter).padding(
                 // Between the buttons and the sign, which never get smaller than a finger.
                 // Under them all when they are in a row, as nothing is left between them.
-                top = dp(if (inRow) maxOf(skipHigh + rowHigh + 20 * u, if (turn && !upright) 0f else corner.height + 10 * u) else skipHigh + 10 * u),
+                top = dp(if (inRow && trailsChip) skipHigh + 10 * u else if (inRow) maxOf(skipHigh + rowHigh + 20 * u, if (turn && !upright) 0f else corner.height + 10 * u) else skipHigh + 10 * u),
                 // Standing still they are lower, under New: then beside Record, not behind it.
-                start = dp(if (inRow) 10 * u + (if (extras && recording) recordHigh(u, pxPerMm) + 8 * density.density else 0f) else maxOf(100 * u, 13 * pxPerMm + 20 * u)),
-                end = dp(if (inRow && !(turn && !upright)) 10 * u else if (extras) newWide + 12 * u else if (turn && !upright) (if (offRoad != null) 206 else 188) * u else 20 * u),
+                start = dp(if (inRow && trailsChip) 94 * u + gearHigh else if (inRow) 10 * u + (if (extras && recording) recordHigh(u, pxPerMm) + 8 * density.density else 0f) else maxOf(100 * u, 13 * pxPerMm + 20 * u)),
+                end = dp(if (inRow && !trailsChip && !(turn && !upright)) 10 * u else if (extras) newWide + 12 * u else if (turn && !upright) (if (offRoad != null) 206 else 188) * u else 20 * u),
             ),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(8 * u)),
         ) {
@@ -482,6 +483,12 @@ private fun BottomOfMap(
         leftPart.place(margin, leftTop)
         targetPart.place(targetLeft, targetTop)
     }
+}
+
+/** The look of the square buttons on the map. */
+@Composable
+private fun Modifier.square(size: Dp): Modifier = LocalPalette.current.let { p ->
+    size(size).clip(RoundedCornerShape(12.dp)).background(p.ui).border(2.dp, p.line, RoundedCornerShape(12.dp))
 }
 
 @Composable

@@ -146,7 +146,7 @@ private fun Overview(model: FindItViewModel) {
         // Letters that fit, beside "Changed".
         val room = ((maxWidth.value - 28) / 10.5f).toInt() - if (changed) 9 else 0
         val close: @Composable () -> Unit = { TopButton("Close", Icon.close) { planning.back() } }
-        val delete: @Composable () -> Unit = { TopButton("Delete last", Icon.undo, enabled = draft.waypoints.isNotEmpty()) { planning.deleteLast() } }
+        val delete: @Composable () -> Unit = { if (draft.waypoints.isNotEmpty()) TopButton("Undo waypoint", Icon.undo) { planning.deleteLast() } }
         val update: @Composable (Modifier) -> Unit = { TopButton("Update route", Icon.tick, it, Kind.UPDATE, enabled = !justAppeared()) { planning.updateRoute() } }
         val search: @Composable (Modifier) -> Unit = { modifier ->
             TopButton(if (roomy) "Search: postcode, street, place" else "Search", Icon.find, modifier, if (changed) Kind.FRAMED else Kind.MAIN) { planning.startSearch() }
@@ -245,7 +245,7 @@ private fun Favourites(model: FindItViewModel, modifier: Modifier) {
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 Words(f.name, 21.sp, FontWeight.ExtraBold, if (f.place == null) palette.plan.soft else palette.ink)
-                                Words(f.place?.name ?: "Empty: tap to search", 16.sp, FontWeight.Normal, palette.plan.soft)
+                                Words(f.place?.name ?: "Empty: tap to set", 16.sp, FontWeight.Normal, palette.plan.soft)
                             }
                             Row(
                                 Modifier.fillMaxHeight().width(84.dp).press { planning.askRename(slot) }.semantics { contentDescription = "Rename ${f.name}" },
@@ -367,7 +367,7 @@ private fun SearchPage(model: FindItViewModel) {
             IconView(Icon.find, Modifier.size(ICON))
             // The end of a long text is what is being typed.
             Text(
-                draft.typed.ifEmpty { "Postcode, place, \"Bath parking\"" } + if (draft.typed.isEmpty()) "" else "|",
+                draft.typed.ifEmpty { planning.seekName?.let { "Where is $it?" } ?: "Postcode, place, \"Bath parking\"" } + if (draft.typed.isEmpty()) "" else "|",
                 color = if (draft.typed.isEmpty()) palette.soft else palette.ink, fontSize = 23.sp,
                 fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = if (draft.typed.isEmpty()) TextOverflow.Ellipsis else TextOverflow.StartEllipsis,
             )

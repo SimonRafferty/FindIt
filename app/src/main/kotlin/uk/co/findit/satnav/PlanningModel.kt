@@ -66,6 +66,10 @@ class PlanningModel(
     private var seek by mutableStateOf<PlanDraft?>(null)
     /** The favourite it is for. */
     private var seekFor = 0
+    /** It was empty and was tapped to go there: once it has its place, what to do with it is asked. */
+    private var thenUse = false
+    /** For the search page: the name of the favourite a place is looked for. */
+    val seekName: String? get() = if (seek != null) favourites[seekFor].name else null
     val draft: PlanDraft get() = seek ?: plan
     /** For the main screen: "Planning paused", and "Resume plan" on the New button. */
     var paused by mutableStateOf(pause.paused)
@@ -263,9 +267,15 @@ class PlanningModel(
 
     // ---- favourites ----
 
+    /** What to do with it; an empty one is given its place first. */
     fun tapFavourite(slot: Int) {
-        favourites[slot].place?.let { choose(it.copy(name = favourites[slot].name, detail = it.name)) } ?: startSearch()
+        val place = favourites[slot].place
+        if (place != null) return use(slot, place)
+        seekFavourite(slot)
+        thenUse = true
     }
+
+    private fun use(slot: Int, place: Place) = choose(place.copy(name = favourites[slot].name, detail = place.name))
 
     fun askSlot(place: Place, pressedOnMap: Boolean = false) {
         fromMap = place.takeIf { pressedOnMap }
@@ -277,6 +287,7 @@ class PlanningModel(
         endSeek()
         saved = null
         seekFor = slot
+        thenUse = false
         seek = PlanDraft(searching = true)
         keysShown = true
     }
@@ -301,6 +312,7 @@ class PlanningModel(
     /** Afterwards the favourites are in view, with what has been saved marked. */
     fun saveTo(slot: Int, place: Place) {
         ask = null
+        if (seek != null && thenUse) use(slot, place)
         endSeek()
         if (draft.searching) change(draft.copy(searching = false))
         save(slot, { "Saved to ${it[slot].name}" }, aloud = Fixed.savedAs(slot).takeIf { place === fromMap }) { Favourites.set(it, slot, place) }

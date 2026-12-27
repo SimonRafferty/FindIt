@@ -69,6 +69,8 @@ fun FindItScreen(model: FindItViewModel, hasLocation: Boolean, device: DeviceAct
                 Box(Modifier.fillMaxSize().drawWithContent { if (!model.mapHidden) drawContent() }) {
                     Main(model, hasLocation, device, pxPerMm)
                 }
+                // A touch beside the buttons of a page must not press what lies under it on the map.
+                if (model.screen != Screen.MAIN) Box(Modifier.fillMaxSize().blocked())
                 when (model.screen) {
                     Screen.MAIN -> Unit
                     Screen.PLANNING -> PlanningPage(model)
