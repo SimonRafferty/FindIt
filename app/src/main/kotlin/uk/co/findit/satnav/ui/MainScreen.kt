@@ -43,7 +43,7 @@ import uk.co.findit.satnav.core.Fuel
 
 private const val MIN_BUTTON_MM = 15f
 private const val MAX_ROW_MM = 20f
-/** A row of the places list in portrait: still more than a fingertip. */
+/** A row of the places list in portrait, and of the buttons under it: still more than a fingertip. */
 private const val LIST_ROW_MM = 11f
 
 @Composable
@@ -111,15 +111,16 @@ private fun Main(model: FindItViewModel, hasLocation: Boolean, device: DeviceAct
         val height = constraints.maxHeight.toFloat()
         val landscape = width > height
         val buttons = barButtons(model)
-        val grid = ButtonLayout.grid((width / pxPerMm).toDouble(), buttons.size, MIN_BUTTON_MM.toDouble())
-        // About a sixth of the screen for a single row; stacked rows stay at the 15 mm minimum so
-        // there is room left for the list. Never under 15 mm.
+        val grid = ButtonLayout.grid((width / pxPerMm).toDouble(), buttons.size, MIN_BUTTON_MM.toDouble(), mostRows = if (landscape) 1 else 2)
         val minPx = MIN_BUTTON_MM * pxPerMm
-        val rowPx = if (grid.rows > 1) minPx else (height * 0.173f).coerceAtMost(MAX_ROW_MM * pxPerMm).coerceAtLeast(minPx)
+        // The map comes first. Across: one row, about a sixth of the screen. Upright: as high as a row of the places list, which on a
+        // small screen is an eighth of what is above the buttons. The same with the list closed, so that no button moves when it opens.
+        val listRow = LIST_ROW_MM * pxPerMm
+        val rowPx = if (landscape) (height * 0.173f).coerceAtMost(MAX_ROW_MM * pxPerMm).coerceAtLeast(listRow) else minOf(listRow, height / (8 + grid.rows))
         val above = height - grid.rows * rowPx
         // Portrait: the map keeps at least half. One place's page has buttons that need more, for as long as it is open.
         val onePlace = model.onePlaceOpen
-        val portraitPanel = if (onePlace) maxOf(above * 0.5f, minOf(4 * minPx, above * 0.72f)) else minOf(4 * LIST_ROW_MM * pxPerMm, above * 0.5f)
+        val portraitPanel = if (onePlace) maxOf(above * 0.5f, minOf(4 * minPx, above * 0.72f)) else minOf(4 * listRow, above * 0.5f)
         fun dp(px: Float) = with(density) { px.toDp() }
 
         val panelW = if (model.panelShown && landscape) width * 0.4f else 0f

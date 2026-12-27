@@ -10,13 +10,13 @@ data class ButtonGrid(val rows: Int, val columns: Int, val cells: List<ButtonCel
 
 /**
  * The button-size rule (plan §6, §6b): one row of equal buttons, or as many rows as needed to keep
- * every button at least [minWidth] wide. Never narrower, and no dead gaps.
+ * every button at least [minWidth] wide, but never more than [mostRows]: then they are narrower. No dead gaps.
  */
 object ButtonLayout {
-    fun grid(width: Double, count: Int, minWidth: Double): ButtonGrid {
+    fun grid(width: Double, count: Int, minWidth: Double, mostRows: Int = Int.MAX_VALUE): ButtonGrid {
         require(count > 0)
         val fits = floor(width / minWidth).toInt().coerceAtLeast(1)
-        val rows = ceil(count.toDouble() / fits).toInt()
+        val rows = ceil(count.toDouble() / fits).toInt().coerceAtMost(mostRows)
         val columns = ceil(count.toDouble() / rows).toInt()
         val spare = rows * columns - count
         val cells = when {

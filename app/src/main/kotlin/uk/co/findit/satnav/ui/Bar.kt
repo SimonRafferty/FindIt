@@ -110,7 +110,7 @@ fun ButtonBar(buttons: List<BarButton>, grid: ButtonGrid, widthPx: Float, rowPx:
                     Text(
                         button.text.orEmpty(), color = ink, fontSize = size, lineHeight = size * 1.1f,
                         fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(), maxLines = 2,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = with(density) { ((right - left) * 0.05f).toDp() }), maxLines = 2,
                     )
                 }
             }
