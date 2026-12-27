@@ -46,7 +46,10 @@ class BarButton(
     /** What comes in its place is held as well. */
     val passing: Boolean = closes,
     val onTap: () -> Unit = {},
-)
+) {
+    /** Pressed by mistake it changes the route: only such a button is held. A list that opens does no harm. */
+    val changesRoute: Boolean get() = danger || go || passing && !closes
+}
 
 /**
  * The bottom bar. Cells butt against each other (the line is drawn inside them), so there is no
@@ -69,7 +72,8 @@ fun ButtonBar(buttons: List<BarButton>, grid: ButtonGrid, widthPx: Float, rowPx:
     // Read, so that the bar is drawn afresh when the time is up.
     again.let { }
     val held = under.update(buttons.zip(boxes).filter { it.first.passing }.map { (button, box) -> button.description to box }.toSet(), SystemClock.elapsedRealtime())
-    LaunchedEffect(held > 0) {
+    // Again after each wait: another button may have gone meanwhile, which makes it longer.
+    LaunchedEffect(held > 0, again) {
         if (held > 0) {
             delay(held + 20)
             again++
@@ -78,7 +82,7 @@ fun ButtonBar(buttons: List<BarButton>, grid: ButtonGrid, widthPx: Float, rowPx:
     Box(Modifier.fillMaxWidth().height(height).background(palette.line)) {
         buttons.zip(boxes).forEach { (button, box) ->
             val (left, top, right, bottom) = box
-            val enabled = button.enabled && (button.closes || !under.holds(box))
+            val enabled = button.enabled && (!button.changesRoute || !under.holds(box))
             val background = if (button.go && enabled) palette.sign else if (button.selected) palette.on else palette.ui
             val ink = when {
                 !enabled -> palette.line

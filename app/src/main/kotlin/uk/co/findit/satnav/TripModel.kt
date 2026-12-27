@@ -9,6 +9,7 @@ import java.time.LocalDateTime
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -386,14 +387,22 @@ class TripModel(
         }
     }
 
-    /** Proceed on a lane's page: the next thing on the route, or without one the destination. */
-    fun driveLane(lane: TourItem.Lane, start: LatLon, end: LatLon) {
+    /** Is there another green lane still to come on the route? Then [lane] can go before it or after it. */
+    fun otherLanes(lane: TourItem.Lane): Boolean = remaining?.stops.orEmpty().any { it.lane != null && !it.lane.isEnd && it.lane.lane.ref != lane.ref }
+
+    /**
+     * Proceed on a lane's page. With a route it comes next, after a lane that is being driven; or [last], after the other lanes.
+     * An ordinary destination stays the end. A lane that is on the route already is moved, not driven twice.
+     */
+    fun driveLane(lane: TourItem.Lane, start: LatLon, end: LatLon, last: Boolean = false) {
         val r = remaining
         val new = laneStops(lane, start, end, null)
         if (r == null) return request(new, emptySet(), Why.GO)
         // A lane being driven is finished first.
         val driving = if (r.stops.first().lane?.isEnd == true) 1 else 0
-        request(r.stops.take(driving) + new + r.stops.drop(driving), r.allowed, Why.GO)
+        val rest = r.stops.drop(driving).filter { it.lane?.lane?.ref != lane.ref }
+        val before = if (last) rest.indexOfLast { it.lane != null } + 1 else 0
+        request(r.stops.take(driving) + rest.take(before) + new + rest.drop(before), r.allowed, Why.GO)
     }
 
     fun laneStops(lane: TourItem.Lane, start: LatLon, end: LatLon, item: Int?) = listOf(
@@ -406,8 +415,27 @@ class TripModel(
     /** The planning screen's "Update route": the same destination, other waypoints. */
     fun updateWaypoints(waypoints: List<Place>) {
         val r = remaining ?: return
-        // Stops that were already replaced by "close as possible" or a car park keep that.
-        request(whole(waypoints.map { asBefore(it) } + r.stops.last()), r.allowed, Why.CHOSEN)
+        val end = r.stops.last()
+        // Stops that were already replaced by "close as possible" or a car park keep that. What was added goes before the lane
+        // that is the destination, not between its two ends.
+        val (startOfEnd, before) = waypoints.map { asBefore(it) }.partition { end.lane?.isEnd == true && it.lane?.isEnd == false && it.lane.goesWith(end.lane) }
+        val stops = whole(before + startOfEnd + end)
+        if (stops.isEmpty()) noRoute() else request(stops, r.allowed, Why.CHOSEN)
+    }
+
+    /** Are these the two ends of one green lane of the trip? */
+    fun sameLane(start: Place, end: Place): Boolean {
+        val from = asBefore(start).lane ?: return false
+        val to = asBefore(end).lane ?: return false
+        return !from.isEnd && to.isEnd && from.goesWith(to)
+    }
+
+    /** Nothing is left to drive to. */
+    private fun noRoute() {
+        stopWorking()
+        saved = null
+        undo = null
+        clear()
     }
 
     /** "Go" on a place: the destination, or with a route the next waypoint. */
@@ -585,7 +613,8 @@ class TripModel(
         dropReplan()
         working = label
         pending = asked
-        job = scope.launch {
+        // Started only once it is noted as [job]: work that ends at once would else never be seen to have ended.
+        val started = scope.launch(start = CoroutineStart.LAZY) {
             val mine = this.coroutineContext[Job]
             try {
                 work()
@@ -603,6 +632,8 @@ class TripModel(
                 }
             }
         }
+        job = started
+        started.start()
     }
 
     /** Stops whatever is being worked out. The old route, if it still holds, carries on. */
@@ -805,10 +836,7 @@ class TripModel(
         if (s.lane == null || last < a.stops.lastIndex) return guide.skip()
         // Nothing comes after it.
         lanes.dealtWith(s, if (s.lane.isEnd) ItemState.LEFT else ItemState.SKIPPED, null)
-        stopWorking()
-        saved = null
-        undo = null
-        clear()
+        noRoute()
     }
 
     /**

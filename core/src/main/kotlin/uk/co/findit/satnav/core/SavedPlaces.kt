@@ -55,7 +55,7 @@ data class PlanDraft(
 
     private fun same(a: Place, b: Place) = a.at == b.at && a.name == b.name
 
-    fun deleteLast() = copy(waypoints = waypoints.dropLast(1), fromRoute = minOf(fromRoute, waypoints.size - 1).coerceAtLeast(0))
+    fun without(which: IntRange) = copy(waypoints = waypoints.filterIndexed { i, _ -> i !in which }, fromRoute = fromRoute - which.count { it < fromRoute })
 }
 
 /**

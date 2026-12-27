@@ -167,9 +167,12 @@ private fun barButtons(model: FindItViewModel): List<BarButton> {
     }
     if (model.panelOpen && model.trailsOpen) {
         val page = model.trails.page
+        val more = page != null && model.trip.otherLanes(page.lane)
         if (page != null) return listOfNotNull(
             mute,
-            BarButton("Proceed", text = "Proceed", go = true, enabled = page.barred.isEmpty()) { model.driveLane() },
+            // With another lane on the route: before it or after it.
+            (if (more) "Drive first" else "Proceed").let { BarButton(it, text = it, go = true, enabled = page.barred.isEmpty()) { model.driveLane() } },
+            if (more) BarButton("Drive last", text = "Drive last", go = true, enabled = page.barred.isEmpty()) { model.driveLane(last = true) } else null,
             if (page.oneWay) null else BarButton("Swap ends", text = "Swap ends") { model.trails.swapEnds() },
             BarButton("Close", text = "Close", closes = true) { model.trails.close() },
         )

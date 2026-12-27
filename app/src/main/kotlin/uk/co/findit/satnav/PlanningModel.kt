@@ -251,7 +251,20 @@ class PlanningModel(
         results = emptyList()
     }
 
-    fun deleteLast() = change(draft.deleteLast())
+    /**
+     * What "Undo waypoint" takes away: the last of the waypoints, a green lane as a whole. The start of the lane that is the
+     * destination isn't a waypoint to the driver. Null: there is nothing to undo.
+     */
+    val undoable: IntRange?
+        get() {
+            val all = draft.waypoints
+            val last = all.indices.lastOrNull { i -> draft.destination?.let { trip.sameLane(all[i], it) } != true } ?: return null
+            return if (last > 0 && trip.sameLane(all[last - 1], all[last])) last - 1..last else last..last
+        }
+
+    fun undoWaypoint() {
+        undoable?.let { change(draft.without(it)) }
+    }
 
     fun setDestination(place: Place) {
         val waypoints = draft.added

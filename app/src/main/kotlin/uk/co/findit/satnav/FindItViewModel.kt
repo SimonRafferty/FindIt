@@ -734,12 +734,12 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         trails.open(row)
     }
 
-    /** Proceed: to the lane and along it. */
-    fun driveLane() {
+    /** Proceed: to the lane and along it. [last]: after the other lanes on the route. */
+    fun driveLane(last: Boolean = false) {
         val page = trails.page?.takeIf { it.barred.isEmpty() } ?: return
         closePanel()
         if (screen != Screen.VEHICLE_FORM) screen = Screen.MAIN
-        trip.driveLane(page.lane, page.start, page.end)
+        trip.driveLane(page.lane, page.start, page.end, last)
     }
 
     /** A lane from My trails or a tour, on the map. */

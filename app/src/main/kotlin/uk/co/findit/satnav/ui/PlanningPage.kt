@@ -146,7 +146,7 @@ private fun Overview(model: FindItViewModel) {
         // Letters that fit, beside "Changed".
         val room = ((maxWidth.value - 28) / 10.5f).toInt() - if (changed) 9 else 0
         val close: @Composable () -> Unit = { TopButton("Close", Icon.close) { planning.back() } }
-        val delete: @Composable () -> Unit = { if (draft.waypoints.isNotEmpty()) TopButton("Undo waypoint", Icon.undo) { planning.deleteLast() } }
+        val delete: @Composable () -> Unit = { if (planning.undoable != null) TopButton("Undo waypoint", Icon.undo) { planning.undoWaypoint() } }
         val update: @Composable (Modifier) -> Unit = { TopButton("Update route", Icon.tick, it, Kind.UPDATE, enabled = !justAppeared()) { planning.updateRoute() } }
         val search: @Composable (Modifier) -> Unit = { modifier ->
             TopButton(if (roomy) "Search: postcode, street, place" else "Search", Icon.find, modifier, if (changed) Kind.FRAMED else Kind.MAIN) { planning.startSearch() }
