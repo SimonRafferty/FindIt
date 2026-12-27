@@ -111,8 +111,6 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     var formStep by mutableStateOf(1)
     /** A form closed because the vehicle moved off, kept so that nothing has to be typed twice. */
     private var heldDraft: VehicleDraft? = null
-    /** Said once each time the app starts, as long as no vehicle has been entered. */
-    private var toldOrdinary = false
     /** The vehicle in use was deleted: the chooser stays until another is picked. */
     var mustChoose by mutableStateOf(false)
         private set
@@ -1071,8 +1069,9 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The map is on the screen and the position is known: not earlier, or it would be over before a slow device has drawn it. */
     fun mapSeen() {
-        if (!toldOrdinary && vehicle == Vehicle.ORDINARY) tell("Set for an ordinary car. For a higher, wider or heavier vehicle: Settings, Vehicles.")
-        toldOrdinary = true
+        if (vehicle != Vehicle.ORDINARY || store.toldOrdinary) return
+        tell("Set for an ordinary car. For a higher, wider or heavier vehicle: Settings, Vehicles.")
+        store.toldOrdinary = true
     }
 
     /** From the route: a reason, which takes longer to read than what has just been pressed. */

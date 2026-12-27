@@ -172,6 +172,11 @@ class Store(context: Context) {
         prefs.edit().apply { for (key in prefs.all.keys) if (key.startsWith("times-")) remove(key) }.apply()
     }
 
+    /** That it is set for an ordinary car is said once, after the app has been installed. */
+    var toldOrdinary: Boolean
+        get() = prefs.getBoolean("toldOrdinary", false)
+        set(value) = prefs.edit().putBoolean("toldOrdinary", value).apply()
+
     /** The user asked for the maps by internet, and they aren't all here yet. */
     var downloadingMaps: Boolean
         get() = prefs.getBoolean("downloadingMaps", false)
