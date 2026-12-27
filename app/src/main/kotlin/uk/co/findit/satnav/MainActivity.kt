@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         started = true
-        model.start()
+        model.start(this)
         checkPermission()
         model.received.recheck() // the right to look for files may just have been given
         model.refreshData() // picks up a database pushed or copied while we were away
@@ -154,12 +154,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         started = false
-        model.stop()
+        model.stop(this)
         super.onStop()
     }
 
     override fun onDestroy() {
-        if (isFinishing) model.closed()
+        if (isFinishing) model.windowClosed()
         super.onDestroy()
     }
 

@@ -209,6 +209,8 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     private var generation = 0
     /** The Activity is on the screen. */
     private var visible = false
+    /** The window that is visible. Opened twice at once, the new one starts before the old one stops. */
+    private var window: Any? = null
     /** Positions and timers are running. */
     private var running = false
     private var serving = false
@@ -341,7 +343,8 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The Activity is visible: run the timers and allow searches. */
-    fun start() {
+    fun start(by: Any) {
+        window = by
         visible = true
         listenIfWanted()
         if (running) return
@@ -366,7 +369,10 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Another app is in front, or the screen is off: only a route being followed goes on. */
-    fun stop() {
+    fun stop(by: Any) {
+        // Another window has taken its place: that one needs the GPS and the timers.
+        if (window !== by) return
+        window = null
         visible = false
         listenIfWanted()
         searchAgain = false
@@ -399,6 +405,11 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         guide.keepTimes()
         closed()
         halt()
+    }
+
+    /** [closed], unless another window has taken its place. */
+    fun windowClosed() {
+        if (window == null) closed()
     }
 
     /** The app's window is closed for good: what a copy page showed goes, also when Android keeps the app in memory. */
