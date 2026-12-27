@@ -202,6 +202,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     private var messageUntil = 0L
     private var pickedAt = 0L
     private var pickedFrom: Fix? = null
+    private var pickedFacing: Double? = null
     private var searchJob: Job? = null
     private var searchAgain = false
     /** Goes up when what is listed changes, so that an older search's result is thrown away. */
@@ -588,7 +589,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         val from = pickedFrom
         val here = fix
         if (panelOpen && here != null &&
-            (now - pickedAt >= REPICK_MS || from == null || Geo.distanceMetres(from.position, here.position) >= REPICK_METRES)
+            (now - pickedAt >= REPICK_MS || from == null || Geo.distanceMetres(from.position, here.position) >= REPICK_METRES || now - pickedAt >= TURNED_MS && hasTurned())
         ) {
             repick()
         }
@@ -601,6 +602,15 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Nearest 4 ----
 
+    /** Which way "Ahead" is: as the map is turned, by the compass too when nothing better is known. Routes and guidance go by [heading]. */
+    val facing: Double? get() = guide.mapHeading
+
+    /** Far enough since the last search for "Ahead" to list other places. */
+    private fun hasTurned(): Boolean {
+        val now = facing.takeIf { aheadFilter } ?: return false
+        return pickedFacing?.let { Math.abs(Geo.relativeDegrees(now, it)) >= TURNED_DEG } ?: true
+    }
+
     /** Searches, unless one is already running: then it is run again when that one finishes. */
     private fun repick() {
         val here = fix ?: return
@@ -609,8 +619,9 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         if (trailsOpen) {
             pickedAt = SystemClock.elapsedRealtime()
             pickedFrom = here
+            pickedFacing = facing
             val near = if (onRoute) trip.roadAhead() else null
-            return trails.pick(if (aheadFilter && !onRoute) heading else null) { p -> near == null || near.any { Geo.distanceMetres(it, p) < ON_ROUTE_M } }
+            return trails.pick(if (aheadFilter && !onRoute) facing else null) { p -> near == null || near.any { Geo.distanceMetres(it, p) < ON_ROUTE_M } }
         }
         if (searchJob?.isActive == true) {
             searchAgain = true
@@ -618,6 +629,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         }
         pickedAt = SystemClock.elapsedRealtime()
         pickedFrom = here
+        pickedFacing = facing
         // With "Ahead" but no heading yet, every direction is listed.
         roads.useFor(runCatching { VehicleFigures.of(car) }.getOrNull(), settings.route)
         val search = Search(
@@ -625,7 +637,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
             category = effective(category, car),
             vehicle = car,
             local = trustedNow(),
-            aheadHeadingDeg = if (aheadFilter) heading else null,
+            aheadHeadingDeg = if (aheadFilter) pickedFacing else null,
             aheadHalfAngleDeg = settings.aheadAngle.toDouble(),
             stations = online::official,
             isOut = roads.check.let { check -> SystemClock.elapsedRealtime().let { at -> { p -> check.isOut(p, here.position, at) } } },
@@ -1455,6 +1467,8 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         const val BAR_TIMEOUT_MS = 60_000L
         const val DETAILS_TIMEOUT_MS = 10_000L
         const val REPICK_MS = 5_000L
+        const val TURNED_MS = 700L
+        const val TURNED_DEG = 15.0
         /** Places looked at besides the four: one of them may be out of reach. */
         const val SPARES = 4
         const val REPICK_METRES = 100.0

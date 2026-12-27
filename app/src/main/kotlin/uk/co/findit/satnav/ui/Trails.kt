@@ -84,7 +84,7 @@ fun TrailRows(model: FindItViewModel) {
             !s.ownTrails && !s.foundTrails -> "My trails and Found are both off"
             trails.rows.isEmpty() && !trails.searched -> "Searching…"
             trails.rows.isEmpty() && !trails.hasLanes && trails.mine.isEmpty() -> "No lanes on this device yet. Import them in Settings"
-            trails.rows.isEmpty() -> if (model.onRoute) "None near the route" else if (model.aheadFilter && model.heading != null) "None ahead" else "None found"
+            trails.rows.isEmpty() -> if (model.onRoute) "None near the route" else if (model.aheadFilter && model.facing != null) "None ahead" else "None found"
             else -> null
         }
         if (none != null || here == null) {

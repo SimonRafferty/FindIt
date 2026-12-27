@@ -105,7 +105,7 @@ fun Panel(model: FindItViewModel, modifier: Modifier) {
             !model.dataStatus.ready -> model.dataStatus.text
             model.fix == null -> "Waiting for GPS"
             model.rows.isEmpty() && !model.searched -> "Searching…"
-            model.rows.isEmpty() -> if (model.aheadFilter && model.heading != null) "None ahead" else "None found"
+            model.rows.isEmpty() -> if (model.aheadFilter && model.facing != null) "None ahead" else "None found"
             else -> null
         }
         when {
