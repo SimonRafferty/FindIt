@@ -91,7 +91,6 @@ fun TrailRows(model: FindItViewModel) {
             SizedText(none.orEmpty(), 36 * u, modifier = Modifier.align(Alignment.Center).padding(16.dp), maxLines = 5, align = TextAlign.Center)
             return@BoxWithConstraints
         }
-        val heading = model.heading
         Column {
             for (i in 0 until 4) {
                 val row = trails.rows.getOrNull(i)
@@ -99,8 +98,7 @@ fun TrailRows(model: FindItViewModel) {
                     Box(Modifier.fillMaxWidth().weight(1f).then(if (row != null) Modifier.press { model.openLane(row) } else Modifier)) {
                         if (row != null) Row(Modifier.fillMaxSize().padding(end = dp(16 * u)), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.width(dp(92 * u)), contentAlignment = Alignment.Center) {
-                                val turn = Geo.relativeDegrees(Geo.bearingDegrees(here, row.at), heading ?: 0.0)
-                                Arrow(turn.toFloat(), if (heading == null || model.gpsLost) palette.soft else palette.ink, Modifier.size(dp(72 * u)))
+                                ArrowTo(model, Geo.bearingDegrees(here, row.at), Modifier.size(dp(72 * u)))
                             }
                             Column(Modifier.weight(1f)) {
                                 SizedText(Units.formatDistance(Geo.distanceMetres(here, row.at), s.distanceUnit), 42 * u, weight = FontWeight.Black)

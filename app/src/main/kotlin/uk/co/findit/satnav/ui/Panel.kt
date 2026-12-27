@@ -128,7 +128,6 @@ private fun Rows(model: FindItViewModel) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
     val here = model.fix?.position ?: return
-    val heading = model.heading
     val vehicle = model.vehicle ?: return
     // With the GPS lost the figures are old: show them grey.
     val ink = if (model.gpsLost) palette.soft else palette.ink
@@ -150,8 +149,6 @@ private fun Rows(model: FindItViewModel) {
                             val category = row.kind
                             val poi = row.found.poi
                             val bearing = Geo.bearingDegrees(here, poi.position)
-                            // Until there is a heading the arrow points relative to north, and is grey.
-                            val turn = Geo.relativeDegrees(bearing, heading ?: 0.0)
                             val tag = if (category == Category.FUEL) model.online.price(poi) else null
                             val value = when (category) {
                                 Category.PARKING -> poi.maxHeightM?.let { Units.formatLimit(it, model.settings.lengthUnit) }
@@ -165,10 +162,7 @@ private fun Rows(model: FindItViewModel) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(Modifier.width(dp(92 * u)), contentAlignment = Alignment.Center) {
-                                    Arrow(
-                                        turn.toFloat(), if (heading == null) palette.soft else ink,
-                                        Modifier.size(dp(72 * u)),
-                                    )
+                                    ArrowTo(model, bearing, Modifier.size(dp(72 * u)))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     // Green: known to be open. Not while the figures are old.
@@ -224,6 +218,15 @@ internal fun iconFor(category: Category, poi: Poi) = when (category) {
     Category.COFFEE -> Icon.coffee
     Category.FAST_FOOD -> Icon.fastFood
     Category.PARKING -> if (poi.roadside) Icon.roadside else Icon.parking
+}
+
+@Composable
+internal fun ArrowTo(model: FindItViewModel, bearing: Double, modifier: Modifier) {
+    val palette = LocalPalette.current
+    // Always as the map beside it is turned, also when only the compass turns it. Grey while nothing says which way is ahead (north is taken), or the position is old.
+    // Read in here, so that a turn of the phone draws the arrow again and not the whole list.
+    val heading = model.guide.mapHeading
+    Arrow(Geo.relativeDegrees(bearing, heading ?: 0.0).toFloat(), if (heading == null || model.gpsLost) palette.soft else palette.ink, modifier)
 }
 
 @Composable

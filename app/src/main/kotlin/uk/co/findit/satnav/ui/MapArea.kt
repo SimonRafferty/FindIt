@@ -90,7 +90,7 @@ fun MapLayer(model: FindItViewModel, camera: MapCamera, frame: MapFrame, modifie
     val close = model.guide.atJunction
     // Until the vehicle is through it, the junction is the step, though guidance has gone on to the next one.
     val step = guided.step?.takeIf { !close || guided.stepM < JUNCTION_M }
-    // On the road, and moving on between the GPS positions. The compass alone may turn the map, but no arrows.
+    // On the road, and moving on between the GPS positions. The compass alone may turn the map.
     val wish = CameraWish(
         model.guide.position ?: fix?.position, model.guide.mapHeading ?: 0.0,
         // At a junction: from above, and near enough to see how it goes.
