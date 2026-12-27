@@ -179,6 +179,7 @@ class MapData(private val context: Context) {
                 else -> null
             }.orEmpty()
         } catch (e: Exception) {
+            Log.w("FindIt", "${part.key} doesn't say which map it is from", e)
             ""
         },
     )
@@ -231,7 +232,7 @@ class MapData(private val context: Context) {
                 }
                 DataPart.VOICE -> check(Speaker.complete(folder)) { "a voice is not complete" }
                 DataPart.CLOSURES -> for (name in listOf(CLOSURES, ORDERS, UNPLACED, UNPLACED_ORDERS)) {
-                    val new = checkOrders(name.removeSuffix(".gz")) { gunzip(File(folder, name)) }
+                    val new = checkOrders(name) { gunzip(File(folder, name)) }
                     // The label of a package is only what it says of itself: closures never lapse because of it.
                     val old = installed[DataPart.CLOSURES]?.folder?.let { File(it, name) }?.takeIf { it.isFile }
                         ?.let { OrderFile.read(name.removeSuffix(".gz"), LocalDate.now(), dated = false) { gunzip(it) } }
@@ -246,7 +247,8 @@ class MapData(private val context: Context) {
 
     /** Only its age is no reason to refuse a file: that is said with every route instead. */
     private fun checkOrders(name: String, open: () -> BufferedReader): OrderFile {
-        val file = OrderFile.read(name, LocalDate.now(), dated = false, open = open)
+        // Its header has the name without ".gz".
+        val file = OrderFile.read(name.removeSuffix(".gz"), LocalDate.now(), dated = false, open = open)
         check(file.whole && (file.records.isNotEmpty() || "unmatched" in name)) { "$name: ${file.why}" }
         return file
     }

@@ -81,6 +81,7 @@ class UpdatesModel(
             val now = utcNow()
             if (byHand && progress == null) state = "Looking at what there is…"
             withContext(Dispatchers.IO) {
+                if (first) o.data.forgive()
                 o.data.look(now, atOnce = first)
                 val all = o.data.wanted(day, byHand).flatten()
                 val here = o.data.ready(day, byHand).flatMap { it.keys }.map { it.part.fingerprint }.toHashSet()
@@ -171,7 +172,7 @@ class UpdatesModel(
         swap = scope.launch {
             val job = coroutineContext
             val day = today()
-            var refused = false
+            val refused = ArrayList<DataPart>()
             state = "Putting it in use…"
             progress = null
             try {
@@ -187,7 +188,7 @@ class UpdatesModel(
                         } catch (e: Exception) {
                             // A set that can't be used as a whole isn't tried again until the list has another.
                             Log.w(TAG, "New data refused: $names", e)
-                            refused = true
+                            refused += set.keys.map { it.part.part }
                             set.keys.forEach { o.data.refuse(it.part) }
                         }
                     }
@@ -196,7 +197,7 @@ class UpdatesModel(
                 swapped()
             }
             settle(o, day, byHand)
-            if (refused) state = "Some of it couldn't be used, so the old data stays."
+            if (refused.isNotEmpty()) state = "This couldn't be used: ${refused.joinToString(", ") { it.title }}." + if (refused.any { it in data.installed }) " What was here before stays." else " Look for a new version of FindIt, then try again."
         }
     }
 

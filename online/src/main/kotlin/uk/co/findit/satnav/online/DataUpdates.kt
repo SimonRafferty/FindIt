@@ -182,6 +182,12 @@ class DataUpdates(
     @Synchronized
     fun refuse(part: PackagePart) = remember(remembered().put(part.fingerprint, MOST_TIMES))
 
+    /** The user asks again: what was refused gets another chance, perhaps with a newer FindIt. What has arrived is still there. */
+    @Synchronized
+    fun forgive() {
+        state.delete()
+    }
+
     /** Parts and forms this app doesn't know are left out; anything else that is odd makes the whole list useless. */
     private fun parse(text: String): List<Remote> = try {
         val o = JSONObject(text)
