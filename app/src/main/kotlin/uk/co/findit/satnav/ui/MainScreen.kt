@@ -130,8 +130,8 @@ private fun Main(model: FindItViewModel, hasLocation: Boolean, device: DeviceAct
         val strip = choice?.let { StripSize((width - panelW) / pxPerMm, it.answers.size) }
         val stripH = strip?.let { it.heightMm * pxPerMm } ?: 0f
         val mapH = above - panelH - stripH
-        // Upright, the label at the bottom reaches under the vehicle. Across there is room beside it, but for the copyright line.
-        val clear = if (landscape) (if (model.vehicle?.isTowing == true) 99 else 52) * minOf((width - panelW) / 600f, mapH / 496f).coerceIn(0.6f, 4f) + 18 * density.density else belowVehicle(minOf(width / 600f, mapH / 496f), model.vehicle?.isTowing == true, pxPerMm, density.density)
+        // Upright, some labels at the bottom reach under the vehicle. Across there is room beside it, but for the copyright line.
+        val clear = if (landscape) (if (model.vehicle?.isTowing == true) 99 else 52) * minOf((width - panelW) / 600f, mapH / 496f).coerceIn(0.6f, 4f) + 18 * density.density else belowVehicle(minOf(width / 600f, mapH / 496f), model.vehicle?.isTowing == true, labelUnderVehicle(model), pxPerMm, density.density)
         val frame = MapFrame(panelW, 0f, width, mapH, clear)
         val camera = remember { MapCamera() }
 

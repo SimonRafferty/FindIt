@@ -88,7 +88,7 @@ data class MapFrame(
     val clear: Float = 0f,
 ) {
     /** The vehicle is low on the map: what is behind it hardly matters. */
-    val focus: Offset get() = Offset((left + right) / 2, minOf(top + (bottom - top) * 0.85f, maxOf(bottom - clear, (top + bottom) / 2)))
+    val focus: Offset get() = Offset((left + right) / 2, minOf(top + (bottom - top) * 0.9f, maxOf(bottom - clear, (top + bottom) / 2)))
 }
 
 /** What the camera should be showing. */

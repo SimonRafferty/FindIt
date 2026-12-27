@@ -71,8 +71,19 @@ import uk.co.findit.satnav.trails.TrailRecorder
 
 private val Alert = Color(0xFFD3121B)
 
-/** From the vehicle's position down: its rear, or its trailer; the label at the bottom, whichever it is; and the copyright line. */
-fun belowVehicle(u: Float, towing: Boolean, pxPerMm: Float, density: Float) = (if (towing) 99 else 52) * u + maxOf(66 * u, 15 * pxPerMm) + 20 * density
+/**
+ * Upright, what is kept from the vehicle's position down: its rear, or its trailer, and the copyright line, with a little to spare. Twice that while a [label] at the bottom reaches under it.
+ */
+fun belowVehicle(u: Float, towing: Boolean, label: Boolean, pxPerMm: Float, density: Float): Float {
+    val vehicle = (if (towing) 99 else 52) * u + 20 * density
+    val withLabel = vehicle + maxOf(66 * u, 15 * pxPerMm)
+    return if (label) withLabel else maxOf(withLabel / 2, vehicle)
+}
+
+/** Whether what lies at the bottom of the map is too wide to stay beside the vehicle: see BottomOfMap in [MapOverlay]. */
+fun labelUnderVehicle(model: FindItViewModel): Boolean = with(model) {
+    trip.working != null || trip.active != null && guide.shown.offRoute && !trip.replanning && (trip.lost || motion != MotionState.MOVING)
+}
 
 /** A step farther away than this isn't the junction being shown. */
 private const val JUNCTION_M = 200.0
