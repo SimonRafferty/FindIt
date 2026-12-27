@@ -7,11 +7,14 @@ Great Britain only, for phones, tablets and Android head units (Android 8 or lat
 - The four nearest fuel stations, car parks, cafés, shops and more, with opening times
 - Clean air zones, tolls and charges for your vehicle
 - Green lanes in England and Wales, with the closures and restrictions that are known, and your own trails and tours (GPX)
-- With internet: live road closures, and fuel prices if you enter your own free key
+- With internet: live road closures, and fuel prices if you enter your own free API keys
 - No account, no advertising, no tracking
 
-**This is an early version.** Limits, closures and green lanes come from public records that can be wrong, late or
-incomplete. What the road signs say always comes first. A lane shown here is not proof that you may drive it.
+## Where it began
+
+The original FindIt ran on a Psion 3c in the 1990s. It told drivers what lay ahead on their journey: road junctions, petrol stations,
+places to eat, banks and more. This FindIt takes its name and its idea from that one, with thanks to Tony Denson and Peter Kitson who were the founders of the original project.  I worked on it as a Developer.
+
 
 | | |
 |---|---|
@@ -57,10 +60,6 @@ JDK 21 and the Android SDK (platform 36) are needed. Put `sdk.dir=<path of the S
 `core`, `guidance`, `nearby` and `zones` are plain Kotlin; `online` and `trails` are Android libraries; `app` is the app itself.
 An APK that you build has another signature than the released one: uninstall one before you install the other.
 
-## Where it began
-
-The original FindIt ran on a Psion 3c in the 1990s. It told drivers what lay ahead on their journey: road junctions, petrol stations,
-places to eat, banks and more. This FindIt takes its name and its idea from that one, with thanks to Tony Denson and Peter Kitson.
 
 ## Licence
 
