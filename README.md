@@ -32,6 +32,21 @@ I wrote a version myself which ran on a Psion Series 5.  Unfortunately I acciden
 
 The pictures are from a test device with made-up positions and prices.
 
+## Green lanes
+
+![The four nearest green lanes beside the map](screenshots/green-lanes.png)
+
+FindIt knows green lanes in England and Wales, put together from council rights-of-way records and OpenStreetMap.
+They are off at first: switch them on in **Settings, Green lanes**. The map then shows the lanes, and a new button lists the nearest four.
+
+- **Finding one:** the nearest in any direction, only those ahead, or those along your route. "?" means that no council record confirms the whole lane, and a warning triangle a caution such as a ford or a farm
+- **About each lane:** its length, height and width limits beside your vehicle's own, seasonal dates, and the closures and traffic orders that are known. Lanes known to be closed, or too small for your vehicle, are left out
+- **Driving it:** FindIt takes you by road to the start of the lane and then along it, from either end. On the lane an arrow follows the line on the map, and the voice stays quiet except where you meet a proper road
+- **More than one:** add another lane before or after the first, or skip one on the way
+- **Your own trails:** record one with the red button, or import GPX and MaPi files
+- **Tours:** put lanes in order, or let FindIt suggest one, and start from the first or the nearest
+- **Sharing:** send lanes and tours straight to another device with FindIt over Wi-Fi, with no signal needed, or export them as MaPi files. Trails can be exported as GPX too
+
 ## Install
 
 1. On the Android device, open the [latest release](https://github.com/SimonRafferty/FindIt/releases/latest) and download the `.apk` file.
@@ -69,3 +84,7 @@ An APK that you build has another signature than the released one: uninstall one
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Parts by others: [NOTICES.md](NOTICES.md). There is no warranty.
+
+## Thanks
+
+To Ed Poore for the MaPi file format, which FindIt reads and writes for sharing lanes and tours.
