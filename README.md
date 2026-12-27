@@ -18,14 +18,17 @@ places to eat, banks and more. This FindIt takes its name and its idea from that
 I wrote a version myself which ran on a Psion Series 5.  Unfortunately I accidentally dropped my Series 5 in a canal - and lost the only copy! Doh!  I've missed it ever since - and decided to write a new, more modern implementation for Android.
 
 
+| | | | |
+|---|---|---|---|
+| ![Driving, with the route drawn on a tilted map](screenshots/driving.png) | ![A roundabout in 90 yards: take the second exit](screenshots/roundabout.png) | ![The four nearest coffee stops under the map, those open now in green](screenshots/nearest-coffee.png) | ![Search results over large keys](screenshots/search.png) |
+| Driving | A roundabout ahead | The nearest coffee: green is open now | Search |
+
 | | |
 |---|---|
-| ![Driving, with the route drawn on a tilted map](screenshots/driving.png) | ![A roundabout ahead at night: second exit, 40 yards](screenshots/roundabout-night.png) |
-| Driving | Night, with a roundabout ahead |
-| ![The four nearest fuel stations beside the map](screenshots/nearest-fuel-night.png) | ![Details of a fuel station with a Go button](screenshots/place.png) |
-| The four nearest fuel stations | One of them |
-| ![Search with large keys](screenshots/search.png) | ![FindIt offers to download its maps](screenshots/get-maps.png) |
-| Search | The first start |
+| ![The four nearest fuel stations beside the map, at night](screenshots/nearest-fuel-night.png) | ![The four nearest car parks beside the map](screenshots/nearest-parking.png) |
+| The nearest fuel, at night | The nearest parking |
+| ![Favourites and previous destinations, with a large Search button](screenshots/new-route.png) | ![FindIt offers to download its maps](screenshots/get-maps.png) |
+| New route | The first start |
 
 The pictures are from a test device with made-up positions and prices.
 
@@ -42,7 +45,7 @@ A new version installs over the old one and keeps your maps and settings.
 ## First steps
 
 - **Vehicle:** it starts as an ordinary car. For anything bigger, open the vehicle page and enter its sizes and weight.
-- **Go somewhere:** press the search button and type a place, a postcode or a name such as "Tesco Taunton".
+- **Go somewhere:** press **New**, then **Search**, and type a place, a postcode or a name such as "Tesco Taunton".
 - **Settings, Online:** closures and fuel prices. National Highways and the government's Fuel Finder each want a free key of your own.
 - **Settings, Import and share:** newer maps, your own GPX files, and copying from one device to another.
 
