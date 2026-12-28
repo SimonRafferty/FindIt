@@ -174,7 +174,7 @@ private fun barButtons(model: FindItViewModel): List<BarButton> {
             (if (more) "Drive first" else "Proceed").let { BarButton(it, text = it, go = true, enabled = page.barred.isEmpty()) { model.driveLane() } },
             if (more) BarButton("Drive last", text = "Drive last", go = true, enabled = page.barred.isEmpty()) { model.driveLane(last = true) } else null,
             if (page.oneWay) null else BarButton("Swap ends", text = "Swap ends") { model.trails.swapEnds() },
-            BarButton("Close", text = "Close", closes = true) { model.trails.close() },
+            BarButton("Close", text = "Close", closes = true) { model.closeLane() },
         )
         if (model.filterBar) return listOf(
             mute,

@@ -83,6 +83,12 @@ class PlanningPause(var draft: PlanDraft?) {
         movingSince = null
     }
 
+    /** The driver looks at something on the map meanwhile: only "Resume plan" brings it back. */
+    fun setAside() {
+        paused = true
+        long = true
+    }
+
     fun end() {
         draft = null
         paused = false

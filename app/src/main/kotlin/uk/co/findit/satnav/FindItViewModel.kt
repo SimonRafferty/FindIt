@@ -285,6 +285,12 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         tell = { if (screen == Screen.MAIN) showMessage(it) },
         confirm = { guide.confirm(it) },
         states = ::statesOf,
+        lanesNear = { at -> if (showLanes) trails.near(at) else emptyList() },
+        showLane = { row ->
+            screen = Screen.MAIN
+            openTrails()
+            trails.open(row)
+        },
     )
     /** API keys and favourites, to and from the user's other device. Its page being open is what keeps anything in it. */
     val copy by lazy { DeviceCopyModel(viewModelScope, online, planning, ::nowUtcMillis) }
@@ -734,9 +740,16 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         trails.open(row)
     }
 
+    /** From a lane's page to the list it was chosen from: the nearest four, or the results of a search. */
+    fun closeLane() {
+        trails.close()
+        if (planning.laneClosed() && canChange) newRoute()
+    }
+
     /** Proceed: to the lane and along it. [last]: after the other lanes on the route. */
     fun driveLane(last: Boolean = false) {
         val page = trails.page?.takeIf { it.barred.isEmpty() } ?: return
+        planning.laneDriven()
         closePanel()
         if (screen != Screen.VEHICLE_FORM) screen = Screen.MAIN
         trip.driveLane(page.lane, page.start, page.end, last)

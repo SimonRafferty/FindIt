@@ -29,6 +29,7 @@ import uk.co.findit.satnav.core.DataPart
 import uk.co.findit.satnav.core.Flat
 import uk.co.findit.satnav.core.LaneWay
 import uk.co.findit.satnav.core.LatLon
+import uk.co.findit.satnav.core.SearchDatabase
 import uk.co.findit.satnav.core.Place
 import uk.co.findit.satnav.core.RoutingRefused
 import uk.co.findit.satnav.core.Units
@@ -261,6 +262,14 @@ class TrailsModel(
             }
             searched = true
         }
+    }
+
+    /** For a search: those near [place], nearest first, whatever the buttons of the panel say. */
+    suspend fun near(place: LatLon): List<TrailRow> {
+        val n = now()
+        val vehicle = n.vehicle ?: return emptyList()
+        return use { it.search(TrailQuery(place, LaneVehicle.of(vehicle), n.local, showUnverified = n.settings.showUnverified, count = 20)) }
+            .filter { it.distanceM < SearchDatabase.NEAR_M }
     }
 
     fun forgetRows() {

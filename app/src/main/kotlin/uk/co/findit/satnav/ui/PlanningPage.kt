@@ -51,6 +51,7 @@ import uk.co.findit.satnav.core.OpeningHours
 import uk.co.findit.satnav.core.Place
 import uk.co.findit.satnav.core.PoiRules
 import uk.co.findit.satnav.core.Units
+import uk.co.findit.satnav.trails.TrailRow
 
 /** Route planning (mock-up Search screen, layout A): each part has a colour of its own. Only shown when stopped. */
 @Composable
@@ -427,11 +428,20 @@ private fun Results(model: FindItViewModel, modifier: Modifier) {
                         r.title, listOfNotNull(r.type, near, r.context.takeIf { it != r.near?.place }).joinToString(" · "), distance(model, here, r.at), Modifier.press { planning.choose(r) },
                         r.note?.replaceFirstChar { c -> c.uppercase() } ?: state?.let { warningOf(model, it) },
                         open = state != null && !state.shut && now != null && OpeningHours.stateAt(state.row.found.poi.openingHours, now) == OpenState.OPEN,
-                        more = state?.let { { Known(model, it) } },
+                        more = state?.let { { Known(model, it) } } ?: planning.lanes[r]?.let { { LaneFigures(model, it) } },
                     )
                 }
             }
         }
+    }
+}
+
+/** As in the list of lanes on the main screen: how long, and its marks. */
+@Composable
+private fun LaneFigures(model: FindItViewModel, lane: TrailRow) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Words("${Units.formatDistance(lane.lengthM, model.settings.distanceUnit)} long" + (if (lane.caution) " ⚠" else "") + (if (lane.mark.isNotEmpty()) " ${lane.mark}" else ""), 16.sp)
+        IconView(Icon.trails, Modifier.size(26.dp))
     }
 }
 

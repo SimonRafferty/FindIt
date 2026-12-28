@@ -23,7 +23,10 @@ import uk.co.findit.satnav.core.Place
 import uk.co.findit.satnav.core.PlanDraft
 import uk.co.findit.satnav.core.PlanningPause
 import uk.co.findit.satnav.core.SearchResult
+import uk.co.findit.satnav.core.Flat
+import uk.co.findit.satnav.core.SearchDatabase
 import uk.co.findit.satnav.online.DeviceCopy
+import uk.co.findit.satnav.trails.TrailRow
 
 /** A question over the planning screen or the map. */
 sealed class Ask {
@@ -58,6 +61,10 @@ class PlanningModel(
     private val confirm: (String) -> Unit,
     /** Open or not, prices, heights: by the ids of the results. */
     private val states: suspend (List<SearchResult>) -> Map<Long, PlaceState>,
+    /** The green lanes near a place, nearest first; none while they are switched off. */
+    private val lanesNear: suspend (LatLon) -> List<TrailRow>,
+    /** Shows a lane on the map, with everything about it. */
+    private val showLane: (TrailRow) -> Unit,
 ) {
     val pause = PlanningPause(store.plan)
 
@@ -94,6 +101,12 @@ class PlanningModel(
         private set
     /** For those of the [results] that are in the places data. They come a moment after the results. */
     var known by mutableStateOf<Map<Long, PlaceState>>(emptyMap())
+        private set
+    /** Those of the [results] that are green lanes. */
+    var lanes by mutableStateOf<Map<SearchResult, TrailRow>>(emptyMap())
+        private set
+    /** A lane from the results is shown on the map: closing it leads back to them. */
+    var laneShown = false
         private set
     /** Said in place of the results. */
     var searchNote by mutableStateOf<String?>(null)
@@ -208,8 +221,13 @@ class PlanningModel(
             val from = here()
             val began = SystemClock.elapsedRealtime()
             // Without a position nothing can be sorted by distance: the middle of the country stands in.
-            when (val answer = search.search(text, from ?: LatLon(52.5, -1.5))) {
+            val at = from ?: LatLon(52.5, -1.5)
+            val found = HashMap<TrailRow, SearchResult>()
+            // A favourite is one place, not a lane.
+            when (val answer = search.search(text, at, if (seek != null) null else { w -> lanesNear(w.at).map { row -> laneResult(row, w, at).also { found[row] = it } } })) {
                 is SearchRepository.Answer.Results -> {
+                    // Their correction may have been added since.
+                    lanes = answer.rows.filter { it.kind == SearchDatabase.LANE }.associateWith { r -> found.entries.first { it.value.copy(corrected = r.corrected) == r }.key }
                     results = answer.rows
                     val corrected = answer.rows.firstOrNull()?.corrected
                     searchNote = when {
@@ -230,9 +248,31 @@ class PlanningModel(
         }
     }
 
+    private fun laneResult(row: TrailRow, wanted: SearchDatabase.LaneSearch, from: LatLon) = SearchResult(
+        null, SearchDatabase.LANE, "Green lane", row.name, null, row.at, "Closed by order".takeIf { row.closed }, null, Flat.metres(from, row.at),
+        near = wanted.place?.let { SearchResult.Near(it, row.distanceM) },
+    )
+
     // ---- choosing ----
 
+    /** The lane's own page has its warnings and the buttons to drive it. The search waits behind it. */
+    private fun look(lane: TrailRow) {
+        pause.setAside()
+        sync()
+        laneShown = true
+        showLane(lane)
+    }
+
+    /** The page of that lane is closed. True: back to the results. */
+    fun laneClosed(): Boolean = laneShown.also { laneShown = false }
+
+    /** That lane is driven. The search is over, but not stops that were being put together. */
+    fun laneDriven() {
+        if (laneClosed() && draft.added.isEmpty() && !changed) finish()
+    }
+
     fun choose(r: SearchResult) {
+        lanes[r]?.let { return look(it) }
         val place = Place(r.title, r.at, r.context, r.area)
         if (seek != null) askToSave(seekFor, place) else ask = Ask.Choose(place, r.note, r.id?.let { known[it] })
     }

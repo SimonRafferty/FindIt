@@ -496,6 +496,35 @@ class SearchDatabase(private val db: SQLiteConnection, private val keepGoing: ()
         return emptyList()
     }
 
+    /** "Coldharbour green lane": where green lanes are wanted. [place] is null for "green lanes" alone, which means here. */
+    class LaneSearch(val at: LatLon, val place: String?, val corrected: String?)
+
+    /** Null: [text] doesn't ask for green lanes. The last word may still be being typed. The lanes themselves are in other data. */
+    fun lanesWanted(text: String, here: LatLon): LaneSearch? {
+        val words = words(text)
+        for (n in minOf(2, words.size) downTo 1) {
+            val last = words.takeLast(n).joinToString(" ")
+            val rest = when {
+                LANE_WORDS.any { it == last || last.length >= LANE_LETTERS && it.startsWith(last) } -> words.dropLast(n)
+                words.take(n).joinToString(" ") in LANE_WORDS -> words.drop(n)
+                else -> continue
+            }.dropWhile { it in LINKS }.dropLastWhile { it in LINKS || it == "me" }
+            if (rest.isEmpty()) return LaneSearch(here, null, null)
+            middle(rest, here)?.let { return LaneSearch(it.at, it.name, null) }
+            val better = correct(rest.joinToString(" ")) ?: return null
+            return middle(words(better), here)?.let { LaneSearch(it.at, it.name, "$better green lane") }
+        }
+        return null
+    }
+
+    /** What was [found] otherwise, with the [lanes] and the roads called Green Lane near that place: the nearest to it first, and the rest after them. */
+    fun withLanes(found: List<SearchResult>, lanes: List<SearchResult>, wanted: LaneSearch, here: LatLon): List<SearchResult> {
+        val roads = match(wanted.at, listOf("green", "lane"), emptyList(), 10, listOf(STREET)).map { result(here, it, emptyList()) }
+        val (near, far) = (found.filter { it.corrected == null } + roads).distinctBy { it.id ?: it }.partition { Flat.metres(wanted.at, it.at) < NEAR_M }
+        return (near.map { it.copy(near = wanted.place?.let { p -> SearchResult.Near(p, Flat.metres(wanted.at, it.at)) }) } + lanes)
+            .map { it.copy(corrected = wanted.corrected) }.sortedBy { Flat.metres(wanted.at, it.at) } + far
+    }
+
     private fun exactCategories(word: String): List<Long> =
         rows("SELECT DISTINCT category_id FROM category_word WHERE word = ?", listOf(word)) { it.getLong(0) }
 
@@ -626,8 +655,13 @@ class SearchDatabase(private val db: SQLiteConnection, private val keepGoing: ()
         const val ROAD = 3
         const val POI = 4
         const val FEATURE = 5
+        /** A green lane: not in this data, see [lanesWanted]. */
+        const val LANE = 6
+        private val LANE_WORDS = setOf("green lane", "green lanes", "greenlane", "greenlanes", "byway", "byways", "trails")
+        /** "green l" is enough to know. */
+        private const val LANE_LETTERS = 7
         /** Farther than this from the middle of a town isn't near it. */
-        private const val NEAR_M = 16_000.0
+        const val NEAR_M = 16_000.0
         /** What is found this near needs no other spelling tried. */
         private const val CLOSE_BY_M = 5_000.0
         /** A word in so many names is a common one. */

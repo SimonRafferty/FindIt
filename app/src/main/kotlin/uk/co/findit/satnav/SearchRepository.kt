@@ -34,7 +34,15 @@ class SearchRepository(private val data: MapData) {
         class Failed(val why: String) : Answer()
     }
 
-    suspend fun search(text: String, here: LatLon): Answer = use { it.searchBox(text, here) }
+    /** [lanes]: the green lanes near a place, for "Coldharbour green lane"; null leaves them out. */
+    suspend fun search(text: String, here: LatLon, lanes: (suspend (SearchDatabase.LaneSearch) -> List<SearchResult>)? = null): Answer {
+        val found = use { it.searchBox(text, here) }
+        val wanted = if (lanes == null || found == null) null else use { it.lanesWanted(text, here) }
+        val near = wanted?.let { lanes!!(it) }.orEmpty()
+        return answer(if (near.isEmpty()) found else use { it.withLanes(found!!, near, wanted!!, here) })
+    }
+
+    private fun answer(rows: List<SearchResult>?): Answer = rows
         ?.let { Answer.Results(it) } ?: Answer.Failed(if (data.folder(DataPart.SEARCH) == null) MISSING else DAMAGED)
 
     private var spoken: SpokenPlaces? = null
