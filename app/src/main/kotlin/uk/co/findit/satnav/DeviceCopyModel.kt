@@ -54,13 +54,11 @@ class DeviceCopyModel(
     }
 
     /** The page is opened, for [file]. */
-    fun begin(file: ByteArray, code: String? = null) {
+    fun begin(file: ByteArray) {
         end()
         // Before a code is asked for: one of 12 characters wouldn't even fit.
         note = DeviceCopy.wrongVersion(file)
         arrived = file.takeIf { note == null }
-        // Straight from the other device the code comes along, and how that one's clock is set doesn't matter.
-        if (code != null) open(code, DeviceCopy.madeMs(file) ?: nowMs())
     }
 
     /** The page is closed: nothing is left of what was opened. */
@@ -72,10 +70,10 @@ class DeviceCopyModel(
         note = null
     }
 
-    fun open(typed: String, now: Long = nowMs()) = work {
+    fun open(typed: String) = work {
         val file = arrived ?: return@work
         try {
-            val c = withContext(Dispatchers.Default) { DeviceCopy.read(file, typed, now) }
+            val c = withContext(Dispatchers.Default) { DeviceCopy.read(file, typed, nowMs()) }
             opened = Opened(c.keys, c.favourites, online.keysHere())
             arrived = null
         } catch (e: DeviceCopy.Refused) {

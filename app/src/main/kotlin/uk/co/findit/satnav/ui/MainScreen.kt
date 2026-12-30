@@ -78,6 +78,7 @@ fun FindItScreen(model: FindItViewModel, hasLocation: Boolean, device: DeviceAct
                     Screen.COPY -> CopyPage(model)
                     Screen.RECEIVED -> ReceivedPage(model, device)
                     Screen.NEARBY -> NearbyPage(model, device)
+                    Screen.DOWNLOAD -> DownloadPage(model)
                     Screen.CHOOSER -> Chooser(model)
                     Screen.TRAILS -> MyTrailsPage(model)
                     Screen.TOUR -> TourPageView(model)
@@ -87,7 +88,7 @@ fun FindItScreen(model: FindItViewModel, hasLocation: Boolean, device: DeviceAct
                 val placed = model.screen == Screen.MAIN && model.fix != null
                 LaunchedEffect(placed) { if (placed) model.mapSeen() }
                 // On the map it is drawn there. Goes by itself.
-                if (model.screen == Screen.SETTINGS || model.screen == Screen.COPY || model.screen == Screen.RECEIVED || model.screen == Screen.NEARBY) model.message?.let {
+                if (model.screen == Screen.SETTINGS || model.screen == Screen.COPY || model.screen == Screen.RECEIVED || model.screen == Screen.NEARBY || model.screen == Screen.DOWNLOAD) model.message?.let {
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.warn).padding(14.dp)) { Heading(it) }
                 }
                 Dialogs(model)

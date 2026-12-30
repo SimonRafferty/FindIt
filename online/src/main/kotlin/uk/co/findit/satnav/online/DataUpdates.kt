@@ -77,15 +77,30 @@ class DataUpdates(
         internal val extra: Long get() = if (form == "files" || form == "file" && part.files.size == 1) 0 else unpacked
     }
 
+    /** What exactly went wrong with the last download, for the log. */
+    @Volatile var trouble: String? = null
+        private set
+
     /** Has a list of parts ever been read? */
     val known: Boolean get() = listed.isFile
 
+    /** Something the user can choose: a single part, or the set as one. [parts]: those of it that are new here. */
+    class Choice(val all: List<Remote>, val parts: List<Remote>, val state: State) {
+        enum class State { NEW, SAME, OLDER }
+        val ids: Set<DataPart> get() = all.map { it.part.part }.toSet()
+        /** To be downloaded. */
+        val bytes: Long get() = parts.sumOf { it.part.bytes }
+        /** To be found on this device while it comes: the pieces, and what they unpack to. */
+        val room: Long get() = parts.sumOf { it.part.bytes + it.extra }
+        val build: String get() = all.maxOf { it.part.build }
+    }
+
     /**
-     * What to take: single parts, and the set as one. [today]: nothing may be from after it. [byHand]: the user asked for it.
+     * What there is, compared with what is installed. [today]: nothing may be from after it. [byHand]: the user asked for it.
      * Then lanes that don't say which map they are from will do, as they do in an import from USB; by itself FindIt never takes them.
      */
     @Synchronized
-    fun wanted(today: LocalDate, byHand: Boolean = false): List<List<Remote>> {
+    fun choices(today: LocalDate, byHand: Boolean = false): List<Choice> {
         val all = try {
             parse(listed.readText())
         } catch (e: IOException) {
@@ -95,31 +110,43 @@ class DataUpdates(
         val have = installer.installed()
         // A day for clocks that differ. Labels of the future would keep out every later update.
         val fits = all.filter { r -> BuildLabel.date(r.part.build)?.let { it <= today.plusDays(1) } == true && bad.optInt(r.part.fingerprint) < MOST_TIMES }
-        // The same data may have come on a USB stick: its files say so. Of other data the date decides.
-        fun same(r: Remote) = have[r.part.part]?.fingerprint == r.whole.fingerprint
+        // The same data may have come on a USB stick: its files say so. Of other data the date decides. The orders of the lanes are
+        // added to when they are installed, so for those it is always the date.
+        fun same(r: Remote) = have[r.part.part]?.let { it.fingerprint == r.whole.fingerprint || r.part.part == DataPart.TRAILS && BuildLabel.key(it.build) == BuildLabel.key(r.part.build) } ?: false
         fun older(r: Remote) = !same(r) && have[r.part.part]?.build?.let { BuildLabel.key(it) > BuildLabel.key(r.part.build) } ?: false
-        fun new(r: Remote) = !same(r) && !older(r)
+        fun choice(of: List<Remote>): Choice {
+            val new = of.filter { !same(it) && !older(it) }
+            return Choice(of, new, if (of.any(::older)) Choice.State.OLDER else if (new.isEmpty()) Choice.State.SAME else Choice.State.NEW)
+        }
         val set = fits.filter { it.part.part in SET }
         val build = set.firstOrNull { it.part.part == DataPart.ROUTING }?.osmBuild.orEmpty()
-        val good = set.size == SET.size && set.none { older(it) } && build.isNotEmpty() && set.all { sameMap(it.part.part, it.osmBuild, build, byHand) }
-        return (fits - set.toSet()).filter { new(it) }.map { listOf(it) } + listOfNotNull(set.filter { new(it) }.takeIf { good && it.isNotEmpty() })
+        val good = set.size == SET.size && build.isNotEmpty() && set.all { sameMap(it.part.part, it.osmBuild, build, byHand) }
+        return (fits - set.toSet()).map { choice(listOf(it)) } + listOfNotNull(set.takeIf { good }?.let(::choice))
     }
+
+    /** What to take: single parts, and the set as one. [only]: what the user has chosen; null: everything. See [choices]. */
+    fun wanted(today: LocalDate, byHand: Boolean = false, only: Set<DataPart>? = null): List<List<Remote>> =
+        choices(today, byHand).filter { c -> c.state == Choice.State.NEW && (only == null || c.ids.any { it in only }) }.map { it.parts }
 
     /** Those of [wanted] that are here, whole, checked and unpacked: each part with its folder. */
     @Synchronized
-    fun ready(today: LocalDate, byHand: Boolean = false): List<Map<Remote, File>> =
-        wanted(today, byHand).mapNotNull { set -> set.associateWith { installer.unpacked(it.part) ?: return@mapNotNull null } }
+    fun ready(today: LocalDate, byHand: Boolean = false, only: Set<DataPart>? = null): List<Map<Remote, File>> =
+        wanted(today, byHand, only).mapNotNull { set -> set.associateWith { installer.unpacked(it.part) ?: return@mapNotNull null } }
 
     /** [fetch] is to stop for now. */
     class Paused : IOException()
 
     /**
      * Downloads what is wanted, from where it broke off last time. Returns when all is here, or it broke off again
-     * ([download] says why). [keepGoing] stops it by throwing; what has arrived is kept.
+     * ([download] says why). [keepGoing] stops it by throwing; what has arrived is kept. [room] is asked to make some for these
+     * parts, until the function it is given says 0 or less; false: it can't. It isn't asked while there is anything that can be put in use, as that makes room too.
      */
     @Synchronized
-    fun fetch(now: Instant, today: LocalDate, keepGoing: () -> Unit, byHand: Boolean = false, progress: (PackagePart, Long) -> Unit) {
-        val sets = wanted(today, byHand)
+    fun fetch(
+        now: Instant, today: LocalDate, keepGoing: () -> Unit, byHand: Boolean = false, only: Set<DataPart>? = null,
+        room: (List<DataPart>, () -> Long) -> Boolean = { _, _ -> false }, progress: (PackagePart, Long) -> Unit,
+    ) {
+        val sets = wanted(today, byHand, only)
         installer.keepOnly(sets.flatten().map { it.part })
         // It goes on from where it broke off, so trying again soon costs nothing.
         if (byHand && download.problem == OnlineError.Kind.NO_CONNECTION) schedule.reset(PARTS)
@@ -127,7 +154,10 @@ class DataUpdates(
             if (!schedule.due(PARTS, Duration.ZERO, now)) return
             // The old data goes only after all of the set is in use.
             val left = set.filter { installer.unpacked(it.part) == null }
-            if (left.sumOf { it.part.bytes + it.extra - installer.sizeFetched(it.part) } + SPARE > freeBytes() && left.isNotEmpty()) {
+            fun lack() = left.sumOf { it.part.bytes + it.extra - installer.sizeFetched(it.part) } + SPARE - freeBytes()
+            val other = sets.any { s -> s !== set && s.all { installer.unpacked(it.part) != null } }
+            val fits = try { left.isEmpty() || lack() <= 0 || !other && room(left.map { it.part.part }, ::lack) } catch (e: Paused) { return }
+            if (!fits) {
                 schedule.failed(PARTS, OnlineError(OnlineError.Kind.NO_ROOM), now)
                 return
             }
@@ -143,7 +173,9 @@ class DataUpdates(
                     schedule.failed(PARTS, OnlineError(OnlineError.Kind.BAD_DATA, partly = true), now)
                     return
                 } catch (e: IOException) {
-                    schedule.failed(PARTS, e as? OnlineError ?: OnlineError(OnlineError.Kind.NO_CONNECTION, partly = true), now)
+                    // Whatever the internet does wrong comes as an OnlineError: see Pieces. The rest is this device's own storage.
+                    trouble = "${r.part.part.key} at ${installer.sizeFetched(r.part) shr 20} MB, ${freeBytes() shr 20} MB free: ${e.cause ?: e}"
+                    schedule.failed(PARTS, e as? OnlineError ?: OnlineError(OnlineError.Kind.NOT_SAVED), now)
                     return
                 }
                 try {
@@ -181,6 +213,9 @@ class DataUpdates(
     /** It arrived whole, but can't be used: never again. */
     @Synchronized
     fun refuse(part: PackagePart) = remember(remembered().put(part.fingerprint, MOST_TIMES))
+
+    /** Something has been put in use, so there may be room now. */
+    fun again() = schedule.reset(PARTS)
 
     /** The user asks again: what was refused gets another chance, perhaps with a newer FindIt. What has arrived is still there. */
     @Synchronized
@@ -228,13 +263,25 @@ class DataUpdates(
     private inner class Pieces(private val r: Remote) : PackageSource {
         override fun open(path: String): InputStream = object : InputStream() {
             private var from = 0L
+            private var got = 0L
             private var stream: InputStream? = null
-            override fun skip(n: Long): Long = if (stream == null) n.also { from += it } else stream!!.skip(n)
+            override fun skip(n: Long): Long = if (stream == null) n.also { from += it } else stream!!.skip(n).also { got += it }
             override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) < 0) -1 else it[0].toInt() and 0xff }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 // All of it had arrived already, but it hadn't been checked yet.
-                if (stream == null && from == r.part.files.first { it.path == path }.bytes) return -1
-                return (stream ?: ranges.from(r.urls.getValue(path), from).also { stream = it }).read(b, off, len)
+                val whole = r.part.files.first { it.path == path }.bytes
+                if (stream == null && from == whole) return -1
+                try {
+                    val n = (stream ?: ranges.from(r.urls.getValue(path), from).also { stream = it }).read(b, off, len)
+                    if (n > 0) got += n
+                    // A connection can also break off without a word.
+                    if (n < 0 && from + got < whole) throw OnlineError(OnlineError.Kind.NO_CONNECTION, partly = true)
+                    return n
+                } catch (e: OnlineError) {
+                    throw e
+                } catch (e: IOException) {
+                    throw OnlineError(OnlineError.Kind.NO_CONNECTION, cause = e, partly = true)
+                }
             }
             override fun close() = stream?.close() ?: Unit
         }
@@ -317,7 +364,7 @@ class GithubRanges : Ranges {
         } catch (e: OnlineError) {
             throw e
         } catch (e: IOException) {
-            throw OnlineError(OnlineError.Kind.NO_CONNECTION)
+            throw OnlineError(OnlineError.Kind.NO_CONNECTION, cause = e)
         }
         throw OnlineError(OnlineError.Kind.SERVER)
     }

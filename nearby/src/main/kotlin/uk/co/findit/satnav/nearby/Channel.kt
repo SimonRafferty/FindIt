@@ -34,15 +34,15 @@ class OtherVersion(val theirs: Int) : IOException("the other device has another 
 internal class Message(val json: JSONObject?, val data: ByteBuffer?)
 
 /**
- * An encrypted connection to another FindIt. Both sides make a fresh ECDH key (P-256) for each connection. The side that called is
- * bound to its key, by a hash, before it sees the other's; only then does it show it. So somebody in between can't pick keys
- * until the numbers agree: they have one try in 10,000. Everything after that is AES-256-GCM, with a key and a counter for each direction.
+ * An encrypted connection to another FindIt. Both sides make a fresh ECDH key (P-256) for each connection. Everything after that is
+ * AES-256-GCM, with a key and a counter for each direction. Nobody on the Wi-Fi can read along, or change anything unnoticed. It does
+ * not show who the other device is: being on the same Wi-Fi is what lets a device in.
  *
  * A record: its length (4 bytes), then the encrypted bytes with their tag. Inside: the kind (1 byte), then the message.
  */
 internal class Channel private constructor(
     private val socket: Socket, private val input: DataInputStream, private val output: DataOutputStream,
-    private val seal: Keys, private val unseal: Keys, val number: String, private val resumeSecret: ByteArray, private val transcript: ByteArray, val caller: Boolean,
+    private val seal: Keys, private val unseal: Keys,
 ) : Closeable {
     private class Keys(key: ByteArray, private val iv: ByteArray) {
         private val key = SecretKeySpec(key, "AES")
@@ -121,19 +121,13 @@ internal class Channel private constructor(
         }
     }
 
-    /** What shows that this is the same device as in the connection [secret] comes from. Different for each connection and side. */
-    fun proof(secret: ByteArray, byCaller: Boolean): ByteArray = hmac(secret, transcript + (if (byCaller) 1 else 2).toByte())
-
-    /** Known to these two devices only. */
-    fun secret(): ByteArray = resumeSecret.copyOf()
-
     fun quietFor(ms: Int) { socket.soTimeout = ms }
 
     override fun close() = try { socket.close() } catch (e: IOException) { }
 
     companion object {
         /** Goes up when two versions couldn't understand each other. */
-        const val VERSION = 1
+        const val VERSION = 2
         internal val MAGIC = "FINDITNEAR".toByteArray(Charsets.US_ASCII)
         const val MOST = 64 shl 10
         /** For the first message, which can come from anybody. */
@@ -189,8 +183,7 @@ internal class Channel private constructor(
                 fun derive(what: String, size: Int) = hmac(root, "FindIt $what".toByteArray() + 1.toByte()).copyOf(size)
                 val toServer = Keys(derive("key caller", 32), derive("iv caller", 12))
                 val toCaller = Keys(derive("key called", 32), derive("iv called", 12))
-                val number = "%04d".format(java.util.Locale.ROOT, ByteBuffer.wrap(derive("number", 8)).long.ushr(1) % 10_000)
-                return Channel(socket, input, output, if (caller) toServer else toCaller, if (caller) toCaller else toServer, number, derive("again", 32), transcript, caller)
+                return Channel(socket, input, output, if (caller) toServer else toCaller, if (caller) toCaller else toServer)
             } catch (e: GeneralSecurityException) {
                 throw IOException("the handshake failed", e)
             }

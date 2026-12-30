@@ -180,9 +180,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The touches going on now are a two-finger movement of the map. */
+    private var twoFingers = false
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         model.touched()
-        return super.dispatchTouchEvent(event)
+        val before = twoFingers
+        twoFingers = model.fingers.take(event, active = model.screen == Screen.MAIN)
+        if (!twoFingers) return super.dispatchTouchEvent(event)
+        if (!before) {
+            // From here on it is the map's alone: what was touched first must not act when the finger lifts.
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+        }
+        return true
     }
 
     private fun checkPermission() {

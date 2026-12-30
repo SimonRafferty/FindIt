@@ -38,7 +38,7 @@ object Words {
     /** First sentences of "Can't reach…". */
     fun cantReach(stuck: Stuck, s: Settings): List<String> {
         val r = stuck.result
-        val cant = if (stuck.atStart) "Can't set off from here" else "Can't reach ${stuck.stop.wanted.name}"
+        val cant = if (stuck.atStart) "Can't set off from here" else if (r.noWayOut) "Can't get out again from ${stuck.stop.wanted.name}" else "Can't reach ${stuck.stop.wanted.name}"
         val out = ArrayList<String>()
         val first = r.limits.firstOrNull()
         if (first == null) {

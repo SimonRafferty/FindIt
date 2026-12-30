@@ -182,6 +182,11 @@ class Store(context: Context) {
         get() = prefs.getBoolean("downloadingMaps", false)
         set(value) = prefs.edit().putBoolean("downloadingMaps", value).apply()
 
+    /** What of them was chosen; null: everything that is new. */
+    var downloadParts: Set<String>?
+        get() = prefs.getStringSet("downloadParts", null)?.toSet()
+        set(value) = prefs.edit().putStringSet("downloadParts", value).apply()
+
     /** The folder an unfinished import was reading. */
     var importFrom: String?
         get() = prefs.getString("importFrom", null)
@@ -305,6 +310,7 @@ class Store(context: Context) {
         put("minChargerKw", minChargerKw)
         put("showTrails", showTrails)
         put("cruiseMph", cruiseMph)
+        put("quiet", quiet)
         // Only what has been filled in: anything else is not known.
         zone.motorhome?.let { put("motorhome", it) }
         zone.vanBody?.let { put("vanBody", it) }
@@ -337,6 +343,7 @@ class Store(context: Context) {
                 known("motorhome"), known("vanBody"),
                 if (o.has("firstRegistered")) LocalDate.parse(o.getString("firstRegistered")) else null, known("historicTax"), known("original"),
             ),
+            quiet = known("quiet") ?: true,
         )
     }
 }

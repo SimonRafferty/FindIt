@@ -12,7 +12,7 @@ class Secret(private val value: String) {
 }
 
 enum class KeyName(val id: String) {
-    NATIONAL_HIGHWAYS("national-highways"), FUEL_FINDER_ID("fuel-finder-id"), FUEL_FINDER_SECRET("fuel-finder-secret"),
+    NATIONAL_HIGHWAYS("national-highways"), FUEL_FINDER_ID("fuel-finder-id"), FUEL_FINDER_SECRET("fuel-finder-secret"), TOMTOM("tomtom"),
 }
 
 interface KeyVault {
@@ -29,6 +29,7 @@ enum class KeyProvider(
 ) {
     NATIONAL_HIGHWAYS("National Highways", listOf(KeyName.NATIONAL_HIGHWAYS), mayCopy = true),
     FUEL_FINDER("Fuel Finder", listOf(KeyName.FUEL_FINDER_ID, KeyName.FUEL_FINDER_SECRET), mayCopy = true),
+    TOMTOM("TomTom", listOf(KeyName.TOMTOM), mayCopy = true),
 }
 
 /** All of the provider's keys, or null when one is missing. */

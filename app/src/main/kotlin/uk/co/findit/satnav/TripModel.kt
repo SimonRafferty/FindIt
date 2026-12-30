@@ -114,6 +114,13 @@ data class SavedTrip(
 /** A warning at one place on the route, and how far along it is; [toM]: where what it is about ends. */
 class PlacedWarning(val text: String, val at: LatLon, val alongM: Double, val toM: Double = alongM)
 
+/** A quicker way than [of], the route being driven, for the driver to say yes or no to. */
+class Quicker(
+    val minutes: Long, internal val planned: PlanResult.Planned, internal val guidance: GuidanceRoute, internal val trip: Trip, internal val of: ActiveRoute, internal val nextStop: Int,
+    /** Both are the same road for so far from [fromM] along the old one. */
+    internal val sharedM: Double, internal val fromM: Double,
+)
+
 class ActiveRoute(
     planned: PlanResult.Planned, guidance: GuidanceRoute,
     /** All stops of this trip, also those behind, so that a waypoint keeps its letter. */
@@ -130,7 +137,8 @@ class ActiveRoute(
 ) {
     var planned = planned
         private set
-    var guidance = guidance
+    /** New whenever the times are, so that the map draws the queues afresh. */
+    var guidance by mutableStateOf(guidance)
         private set
     val route: Route get() = planned.route
 
@@ -138,6 +146,15 @@ class ActiveRoute(
     fun retimed(route: Route, guidance: GuidanceRoute) {
         planned = planned.with(route)
         this.guidance = guidance
+    }
+
+    /** The queues on it as they were measured last, each a line. */
+    fun queues(): List<List<LatLon>> = guidance.queues().map { guidance.between(it.fromM, it.toM) }
+
+    /** For the route page: null when there is nothing worth saying. */
+    fun trafficText(): String? {
+        val minutes = Math.round(route.slowedS / 60)
+        return if (minutes < 2 || route.legs.all { it.measured.isEmpty() }) null else "Traffic adds about $minutes minutes (speeds from TomTom)"
     }
 
     /** For whoever looks at the route page. A restriction whose road isn't known is of no use there either. */
@@ -272,6 +289,8 @@ class TripModel(
     private val pois: PoiRepository,
     private val guide: GuidanceModel,
     private val lanes: TrailsModel,
+    /** Asks the driver, aloud or only on the screen, and tells the answer: null when there was none. False: nobody can see or hear it. */
+    private val ask: (String, (Boolean?) -> Unit) -> Boolean,
     private val now: () -> Now,
 ) : GuidanceModel.Route {
     /** What the rest of the app knows at this moment. */
@@ -553,7 +572,7 @@ class TripModel(
             val began = SystemClock.elapsedRealtime()
             val result = router.plan { planner ->
                 planner.planOpening(trip, shortOnes(stops)).also { r ->
-                    if (r is PlanResult.Planned) guidance = guidanceRoute(r, stops, 0, trip.cruiseMph)
+                    if (r is PlanResult.Planned) guidance = guidanceRoute(r, stops, 0, trip.cruiseMph, trip.figures.type.nearness)
                     // Only offered if it is true: planned with the vehicle's own figures.
                     if (r is PlanResult.Unreachable && alone != null && r.sizeCause) {
                         fitsAlone = planner.plan(trip.copy(figures = alone)) is PlanResult.Planned
@@ -593,7 +612,7 @@ class TripModel(
     }
 
     /** What guidance needs of a planned route. Slow for a long one: on the routing thread. */
-    private fun guidanceRoute(p: PlanResult.Planned, stops: List<Stop>, first: Int, cruiseMph: Double): GuidanceRoute {
+    private fun guidanceRoute(p: PlanResult.Planned, stops: List<Stop>, first: Int, cruiseMph: Double, nearness: Double): GuidanceRoute {
         var from = 0.0
         val laneLegs = p.route.legs.indices.filter { stops[first + it].lane?.isEnd == true }.toSet()
         val roads = p.route.legs.flatMapIndexed { i, leg ->
@@ -604,7 +623,7 @@ class TripModel(
         val details = p.route.legs.map { leg -> leg.answer?.let { ManoeuvreDetail.parse(it).first() }.orEmpty() }
         val end = stops.last()
         val there = end.instead == null && (p.notes.none { it.stopsShort } || Flat.metres(p.route.end, end.place.at) <= SHORT_M)
-        return GuidanceRoute(p.route, details, roads, laneLegs, first, cruiseMph, if (end.lane != null) Fixed.LANE_ENDS else if (there) null else "This is as close as you can get to ${end.wanted.name}.")
+        return GuidanceRoute(p.route, details, roads, laneLegs, first, cruiseMph, if (end.lane != null) Fixed.LANE_ENDS else if (there) null else "This is as close as you can get to ${end.wanted.name}.", nearness)
     }
 
     private fun run(label: String, asked: Pending? = null, work: suspend () -> Unit) {
@@ -869,6 +888,8 @@ class TripModel(
         if (leaving) saidLeft = a.stops.getOrNull(request.firstStop - 1)?.lane?.lane
         replanJob = scope.launch {
             val began = SystemClock.elapsedRealtime()
+            // Of several tries it may be an earlier one that is chosen.
+            val plans = ArrayList<PlanResult.Planned>()
             var planned: PlanResult.Planned? = null
             var guidance: GuidanceRoute? = null
             var tooLong = false
@@ -876,7 +897,7 @@ class TripModel(
             var shutAhead = false
             var tooLow: SizeLimit? = null
             // Is this very road limited? That can't wait for a route. When it takes too long, or the road isn't certain, the driver must look.
-            fun judged() = router.seenAt >= began
+            fun judged() = router.seenAt >= began || !a.figures.type.motor
             val warn = launch {
                 delay(JUDGED_MS)
                 if (!judged() && !saidUnchecked && !quietly) {
@@ -902,8 +923,11 @@ class TripModel(
                             tooLow = got.tooLow ?: tooLow
                         }
                         planned = (got as? PlanResult.Planned)?.let { lead?.joined(it) ?: it }
-                        planned?.route
-                    }?.also { guidance = guidanceRoute(planned!!, a.stops, request.firstStop, base.cruiseMph) }
+                        planned?.also { plans.add(it) }?.route
+                    }?.also { chosen ->
+                        planned = plans.first { it.route === chosen.route }
+                        guidance = guidanceRoute(planned!!, a.stops, request.firstStop, base.cruiseMph, base.figures.type.nearness)
+                    }
                 }
             } catch (e: RoutingRefused) {
                 tooLong = e is TookTooLong
@@ -974,12 +998,12 @@ class TripModel(
         var sharedM = 0.0
         val better = try {
             val stops = pois.marked(trip.stops)
-            router.plan(Router.Budget.BETTER) { planner ->
+            router.plan(Router.Budget.BETTER, traffic = Router.FLOW_MINUTES) { planner ->
                 val asked = trip.copy(stops = stops)
                 (planner.plan(lead?.before(asked) ?: asked) as? PlanResult.Planned)?.let { lead?.joined(it) ?: it }
                     ?.takeIf { ZonePlanner.improves(it, a.planned, fromM, trip.options) && !ReplanRequest.turnsRound(it.route, trip.heading) }
                     ?.also {
-                        guidance = guidanceRoute(it, a.stops, p.nextStop, trip.cruiseMph)
+                        guidance = guidanceRoute(it, a.stops, p.nextStop, trip.cruiseMph, trip.figures.type.nearness)
                         sharedM = Swap.sharedM(it.route.points, old.between(fromM, minOf(fromM + SHARED_M, old.lengthM)))
                     }
             }
@@ -1015,7 +1039,7 @@ class TripModel(
         val heading = guide.sureHeading
         val mps = fix?.speedMps ?: 0.0
         val led = active != null && !replanning && progress?.offRoute != true && !guide.strayed
-        val figures = if (led || mps < DRIVING_MPS) null else sizes(n.vehicle)
+        val figures = if (led || mps < DRIVING_MPS || n.vehicle?.baseType?.motor == false) null else sizes(n.vehicle)
         router.watch = if (fix == null || heading == null || figures == null || trail.size < 2 || noPosition(n) != null) null
         else Look(fix.position, heading, trail.toList(), (mps * LOOK_S).coerceIn(LOOK_LEAST_M, LOOK_MOST_M), figures, n.local)
     }
@@ -1117,6 +1141,7 @@ class TripModel(
         val route = active
         if (route != null && route.figures != figures(now())) replan()
         if (undo != null && elapsed > undoUntil) undo = null
+        quicker?.let { if (active !== it.of || progress?.offRoute == true) quicker = null else if (elapsed > quickerUntil) leaveQuicker() }
         // The place the choice was about is behind: there is nothing left to choose.
         if (stuck?.why == Why.RECHECKED && !parkingOpen && (progress?.alongM ?: 0.0) > stuckUntilM) leaveStuck(all = true)
         lookAhead()
@@ -1197,7 +1222,7 @@ class TripModel(
                     val avoiding = guide.avoiding
                     val away = if (avoiding.isEmpty()) null else planner.plan(asked.copy(exclusions = avoiding)) as? PlanResult.Planned
                     (away ?: planner.planOpening(asked, shortOnes(stops))).let { if (it is PlanResult.Planned && lead != null) lead.joined(it) else it }
-                        .also { if (it is PlanResult.Planned) guidance = guidanceRoute(it, a.stops, p.nextStop, asked.cruiseMph) }
+                        .also { if (it is PlanResult.Planned) guidance = guidanceRoute(it, a.stops, p.nextStop, asked.cruiseMph, asked.figures.type.nearness) }
                 }
                 tookS = ((SystemClock.elapsedRealtime() - began) / 1000.0).coerceIn(3.0, 60.0 * Router.Budget.MOST_PATIENCE)
                 patience = 1
@@ -1255,34 +1280,86 @@ class TripModel(
 
     /**
      * Nothing is closed ahead. Has traffic changed the times, or is there a way now that saves five minutes or
-     * more and is just as good for the vehicle? Then it is taken, and said once.
+     * more and is just as good for the vehicle? Then the driver is asked.
      */
     private suspend fun review(a: ActiveRoute, trip: Trip, alongM: Double, nextStop: Int, stillHolds: () -> Boolean) {
-        reviewedAt = SystemClock.elapsedRealtime()
+        val elapsed = SystemClock.elapsedRealtime()
+        reviewedAt = elapsed
         val stops = pois.marked(trip.stops)
         val away = guide.avoiding
         val heading = guide.sureHeading.takeIf { trip.heading != null }
+        val mps = now().fix?.speedMps ?: 0.0
+        val toStopM = progress?.toStopM ?: return
+        val old = a.guidance
         var guidance: GuidanceRoute? = null
-        val found = router.plan(Router.Budget.BETTER) { planner ->
+        var quicker: Quicker? = null
+        router.plan(Router.Budget.BETTER) { planner ->
             planner.review(trip.copy(stops = stops, heading = heading, exclusions = away), a.planned, alongM, nextStop - a.first).also { r ->
-                val better = r.better
-                if (better != null) guidance = guidanceRoute(better, a.stops, nextStop, trip.cruiseMph)
-                else if (abs(r.route.slowedS - a.route.slowedS) > 30) guidance = guidanceRoute(a.planned.with(r.route), a.stops, a.first, trip.cruiseMph)
+                if (abs(r.route.slowedS - a.route.slowedS) > 30) guidance = guidanceRoute(a.planned.with(r.route), a.stops, a.first, trip.cruiseMph, trip.figures.type.nearness)
+                val better = r.better ?: return@also
+                if (elapsed - refusedAt < REFUSED_MS && r.savesS < refusedS + QUICKER_S) return@also
+                // By the time there is an answer the vehicle is farther on: they must part only after that.
+                val near = old.between(alongM, minOf(alongM + SHARED_M, old.lengthM))
+                var way: PlanResult.Planned? = better
+                if (Swap.sharedM(better.route.points, near) < mps * ANSWER_S) {
+                    val lead = Lead.of(old.between(alongM, old.lengthM), mps, ANSWER_S, toStopM - CLEAR_M)
+                    val later = lead?.before(trip.copy(stops = stops, heading = heading, exclusions = away, mayTurn = false))
+                    way = later?.let { planner.plan(it) as? PlanResult.Planned }?.let { lead.joined(it) }?.takeIf { ZonePlanner.improves(it, a.planned.with(r.route), alongM, trip.options) }
+                }
+                val saves = r.route.secondsFrom(alongM) - (way ?: return@also).route.seconds
+                if (saves >= QUICKER_S) quicker = Quicker((saves / 60).toLong(), way, guidanceRoute(way, a.stops, nextStop, trip.cruiseMph, trip.figures.type.nearness), trip, a, nextStop, Swap.sharedM(way.route.points, near), alongM)
             }
         }
-        val new = guidance ?: return
         if (!stillHolds()) return
-        val better = found.better
-        if (better == null) {
-            a.retimed(found.route, new)
-            guide.retimed(new)
+        guidance?.let {
+            a.retimed(it.route, it)
+            guide.retimed(it)
+        }
+        quicker?.let { offer(it) }
+    }
+
+    /** A quicker way the driver is being asked about. */
+    var quicker by mutableStateOf<Quicker?>(null)
+        private set
+    private var quickerUntil = 0L
+    /** What was refused last, or not answered, and when: it isn't asked again for a while, unless there is much more to gain. */
+    private var refusedS = 0.0
+    @Volatile private var refusedAt = -REFUSED_MS
+
+    private fun offer(q: Quicker) {
+        if (quicker != null || !Swap.fits(q.sharedM, guide.state.alongM - q.fromM)) return
+        Log.i(TAG, "Quicker way: saves ${q.minutes} min")
+        val why = if (q.of.guidance.queues().any { it.toM > q.fromM }) "Congestion ahead." else "There is a quicker way."
+        val saves = if (q.minutes > 60) "Re-routing can save more than an hour." else "Re-routing can save ${q.minutes} minutes."
+        val heard = ask("$why $saves Would you like me to re-route?") { yes -> if (quicker === q) if (yes == true) takeQuicker() else leaveQuicker(said = yes == false) }
+        if (!heard) return
+        quicker = q
+        quickerUntil = SystemClock.elapsedRealtime() + QUICKER_MS
+    }
+
+    fun takeQuicker() {
+        val q = quicker ?: return
+        quicker = null
+        if (active !== q.of || progress?.nextStop != q.nextStop || working != null || progress?.offRoute == true) return
+        if (!Swap.fits(q.sharedM, guide.state.alongM - q.fromM + 2 * (now().fix?.speedMps ?: 0.0))) {
+            announce("It's too late for that turn. I'll look again.")
+            trafficNews()
             return
         }
-        Log.i(TAG, "Faster route: saves ${found.savesS.toInt()} s")
+        // The hand on the screen, or the conversation, may have taken the time of a check that is running.
+        checkJob?.cancel()
         val offer = closeInstead
-        begin(better, new, trip, a.stops, nextStop, Why.RECHECKED)
+        begin(q.planned, q.guidance, q.trip, q.of.stops, q.nextStop, Why.RECHECKED)
         closeInstead = offer
-        announce(Fixed.faster(Math.round(found.savesS / 60)))
+        announce("Re-routing.")
+    }
+
+    fun leaveQuicker(said: Boolean = false) {
+        val q = quicker ?: return
+        quicker = null
+        refusedS = q.minutes * 60.0
+        refusedAt = SystemClock.elapsedRealtime()
+        if (said) announce("OK, staying on this route.")
     }
 
     /** Something new on the way, in one sentence: shown for a moment, and said unless muted. Never to be answered. */
@@ -1493,7 +1570,7 @@ class TripModel(
             val got = try {
                 val marked = pois.marked(trip.stops)
                 router.plan(Router.Budget.ON_THE_WAY) { planner ->
-                    (planner.planOpening(trip.copy(stops = marked), shortOnes(stops.drop(next))) as? PlanResult.Planned)?.also { guidance = guidanceRoute(it, stops, next, trip.cruiseMph) }
+                    (planner.planOpening(trip.copy(stops = marked), shortOnes(stops.drop(next))) as? PlanResult.Planned)?.also { guidance = guidanceRoute(it, stops, next, trip.cruiseMph, trip.figures.type.nearness) }
                 }
             } catch (e: RoutingRefused) {
                 null // tried again shortly, while the vehicle is still there
@@ -1712,6 +1789,12 @@ class TripModel(
         private const val UNDO_SETTLE_MS = 1_500L
         private const val RECHECK_MS = 180_000L
         private const val REVIEW_MS = 290_000L
+        /** On the way another route is only offered when it saves this much. */
+        private const val QUICKER_S = 300.0
+        /** The question, and the time to answer it: how far on the vehicle will be, and how long it stays on the screen. */
+        private const val ANSWER_S = 30.0
+        private const val QUICKER_MS = 40_000L
+        private const val REFUSED_MS = 900_000L
         /** A position this old is no longer where the vehicle is: soon when it was moving, later when it stood still. */
         private const val OLD_MOVING_MS = 30_000L
         private const val OLD_STANDING_MS = 600_000L

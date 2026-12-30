@@ -172,8 +172,15 @@ class Phrases(private val unit: DistanceUnit = DistanceUnit.MILES) {
             ).joinToString(" ")
         }
 
-        /** For the Kokoro voices, whose list of words has "a" as in "a mile", and the letter as "ay": "ay thirty-eight". */
-        fun spelt(text: String): String = LETTER.replace(text, "ay")
+        /** Route as "root", also in re-routing. The voices say it the American way. */
+        fun british(text: String): String = ROUTE.replace(AGAIN.replace(text, "$1ee-")) { m -> m.groupValues[1] + "oot" + when (m.groupValues[2]) { "e" -> ""; "es" -> "s"; else -> m.groupValues[2] } }
+
+        private val ROUTE = Regex("\\b([Rr])out(e|es|ed|ing)\\b")
+        /** They would say "ray". */
+        private val AGAIN = Regex("\\b([Rr])e-?(?=rout(?:e|es|ed|ing)\\b)")
+
+        /** The voices say a letter A on its own as in "a mile". "Eigh" has the sound of the letter; "ay" is said as "eye". */
+        fun spelt(text: String): String = LETTER.replace(text, "eigh")
 
         private val COUNT = Regex("\\b(\\d{1,3})(?:\\.(\\d+))?(?= (minute|yard|metre|tonne))")
         private val LETTER = Regex("(?<=[Ww]aypoint )A\\b|\\bA(?= (${(SMALL.drop(1) + TENS.drop(2)).joinToString("|")}|oh)\\b)")

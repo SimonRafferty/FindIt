@@ -42,8 +42,8 @@ class Link(val address: Inet4Address, val prefix: Int, val gateway: Inet4Address
     }
 }
 
-/** Another FindIt within reach. [id] is new each time the app starts. */
-class Peer(val id: String, val name: String, val address: InetAddress, val port: Int, val open: Boolean, internal val seen: Long = System.nanoTime())
+/** Another FindIt within reach. [offering]: it has something to send. [busy]: somebody is receiving it just now. */
+class Peer(val id: String, val name: String, val address: InetAddress, val port: Int, val offering: Boolean, val busy: Boolean, internal val seen: Long = System.nanoTime())
 
 /**
  * Finds other FindIts without any help from Android or Google: small packets to everybody on the network, to the hotspot's own device,
@@ -56,7 +56,11 @@ internal class Finder(private val links: () -> List<Link>, private val me: Strin
         DatagramSocket(null).apply { reuseAddress = true; broadcast = true; bind(InetSocketAddress(this@Finder.port)) }
     } catch (e: IOException) { null }
 
-    val peers: List<Peer> get() = found.values.filter { System.nanoTime() - it.seen < LASTS_NS }.sortedBy { it.name }
+    /** Names of devices whose FindIt is too old for this one, and when they were last heard. */
+    private val old = ConcurrentHashMap<String, Long>()
+
+    val peers: List<Peer> get() = found.values.filter { System.nanoTime() - it.seen < LASTS_NS }.sortedBy { it.id }
+    val outdated: List<String> get() = old.filterValues { System.nanoTime() - it < LASTS_NS }.keys.sorted()
     fun peer(id: String): Peer? = found[id]
 
     init {
@@ -68,10 +72,14 @@ internal class Finder(private val links: () -> List<Link>, private val me: Strin
     fun add(said: JSONObject, from: InetAddress) {
         val id = said.optString("id")
         val port = said.optInt("port")
-        if (said.optString("findit") != "1" || id.length !in 8..64 || port !in 1..65535 || id == me) return
+        if (id.length !in 8..64 || port !in 1..65535 || id == me) return
+        if (said.optString("findit") != KIND) {
+            if (said.has("findit") && old.size < 20) { old[tidyName(said.optString("name"))] = System.nanoTime(); changed() }
+            return
+        }
         // Bounded: anybody on the network can make some up.
         if (found.size >= 50 && !found.containsKey(id)) return
-        found[id] = Peer(id, tidyName(said.optString("name")), from, port, said.optBoolean("open"))
+        found[id] = Peer(id, tidyName(said.optString("name")), from, port, said.optBoolean("offering"), said.optBoolean("busy"))
         changed()
     }
 
@@ -99,6 +107,11 @@ internal class Finder(private val links: () -> List<Link>, private val me: Strin
         }
     }
 
+    /** Something is different here: all are told at once, twice in case one is lost. Takes a moment; also works just before [close]. */
+    fun shout() {
+        repeat(2) { for (l in links()) say(l, listOfNotNull(l.broadcast, l.gateway) + peers.map { it.address }.filter(l::covers), ask = false) }
+    }
+
     private fun say(l: Link, to: List<InetAddress>, ask: Boolean) {
         try {
             DatagramSocket(null).use { s ->
@@ -119,6 +132,8 @@ internal class Finder(private val links: () -> List<Link>, private val me: Strin
 
     companion object {
         private const val LASTS_NS = 12_000_000_000L
+        /** What fits together. FindIt up to 0.24 said "1". */
+        const val KIND = "2"
         /** It comes from a stranger and is shown on the screen. */
         fun tidyName(s: String) = s.filter { !it.isISOControl() && it.category !in setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR) }.trim().take(30).ifEmpty { "FindIt" }
     }

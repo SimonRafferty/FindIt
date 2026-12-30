@@ -25,7 +25,11 @@ open class RoutingRefused(message: String) : Exception(message)
  * included. Over [Dimension.most] the engine silently uses its own default size, so such figures,
  * and missing ones, are refused here.
  */
-data class VehicleFigures(val type: BaseType, val sizes: Map<Dimension, Double>) {
+data class VehicleFigures(
+    val type: BaseType, val sizes: Map<Dimension, Double>,
+    /** On a bicycle or on foot: its speed, and whether to look for quiet ways. */
+    val kmh: Double = 0.0, val quiet: Boolean = false,
+) {
     init {
         for (d in Dimension.entries) {
             val value = sizes[d]
@@ -43,8 +47,13 @@ data class VehicleFigures(val type: BaseType, val sizes: Map<Dimension, Double>)
     /** Exactly at a limit is legal. */
     fun over(d: Dimension, limit: Double): Boolean = round2(this[d]) > round2(limit) + 1e-6
 
-    val costing: String get() = if (type == BaseType.HGV) "truck" else "auto"
-    val isGoods: Boolean get() = type != BaseType.CAR
+    val costing: String get() = when (type) {
+        BaseType.HGV -> "truck"
+        BaseType.BICYCLE -> "bicycle"
+        BaseType.WALKING -> "pedestrian"
+        else -> "auto"
+    }
+    val isGoods: Boolean get() = type.goods
 
     companion object {
         /** Towing: the greater height and width, the total length and the train weight (plan §5.3). */
@@ -58,6 +67,7 @@ data class VehicleFigures(val type: BaseType, val sizes: Map<Dimension, Double>)
                     Dimension.LENGTH to round2(v.lengthM + (t?.lengthM ?: 0.0)),
                     Dimension.WEIGHT to round2((t?.trainWeightKg ?: v.grossWeightKg) / 1000),
                 ),
+                if (v.baseType.motor) 0.0 else round2(v.cruiseMph * Units.METRES_PER_MILE / 1000), v.baseType == BaseType.BICYCLE && v.quiet,
             )
         }
 
@@ -82,6 +92,9 @@ data class Manoeuvre(
     val roundaboutExit: Int?,
 )
 
+/** A part of a leg whose speed was measured. [queue]: slow enough to be called one. */
+class Span(val fromM: Double, val toM: Double, val queue: Boolean)
+
 /** The road from one stop to the next. */
 class Leg(
     val points: List<LatLon>, val manoeuvres: List<Manoeuvre>, val metres: Double, private val fullSpeedS: Double,
@@ -91,17 +104,19 @@ class Leg(
     val answer: String? = null,
     /** The roads driven, once they have been checked. Where two pieces of the check overlap a road comes twice. */
     val edges: List<Edge> = emptyList(),
-    /** Seconds lost by each point where lanes are shut, see [Slowdowns]. */
+    /** Seconds lost by each point where lanes are shut or traffic is slow, see [Slowdowns]. */
     private val slowed: DoubleArray? = null,
+    /** The parts whose speed was measured just now, in metres from the leg's start. */
+    val measured: List<Span> = emptyList(),
 ) {
     val seconds: Double get() = fullSpeedS + (lost?.lastOrNull() ?: 0.0) + slowedS
-    /** Seconds of it lost where lanes are shut. */
+    /** Seconds of it lost where lanes are shut or traffic is slow. */
     val slowedS: Double get() = slowed?.lastOrNull() ?: 0.0
 
     /** The same leg with what the check of its roads found. */
     fun driven(edges: List<Edge>, lost: DoubleArray) = Leg(points, manoeuvres, metres, fullSpeedS, lost, answer, edges)
 
-    fun slowedBy(seconds: DoubleArray?) = Leg(points, manoeuvres, metres, fullSpeedS, lost, answer, edges, seconds)
+    internal fun slowedBy(s: Slowdowns.Slowed?) = Leg(points, manoeuvres, metres, fullSpeedS, lost, answer, edges, s?.seconds, s?.measured.orEmpty())
 
     /** The same leg, set off on [lead] before: the road to where this one begins, driven in [leadS] seconds. */
     fun after(lead: List<LatLon>, leadS: Double): Leg {
@@ -113,7 +128,7 @@ class Leg(
         val turns = manoeuvres.mapIndexed { i, m ->
             if (i == 0) m.copy(begin = 0, end = m.end + n, seconds = m.seconds + leadS, metres = m.metres + more) else m.copy(begin = m.begin + n, end = m.end + n)
         }
-        return Leg(before + points, turns, metres + more, fullSpeedS + leadS, later(lost), answer, edges.map { it.shifted(more) }, later(slowed))
+        return Leg(before + points, turns, metres + more, fullSpeedS + leadS, later(lost), answer, edges.map { it.shifted(more) }, later(slowed), measured.map { Span(it.fromM + more, it.toM + more, it.queue) })
     }
 
     /** Seconds from the leg's start at each point, at an even speed within each manoeuvre. */
@@ -152,6 +167,15 @@ object RealTimes {
     /** Faster roads through towns (over 50 mph) are timed like any other. */
     private const val TOWN_ROAD_KMH = 80.0
 
+    /** The engine's own speed on a road, km/h. */
+    internal fun full(e: Edge, truck: Boolean) = if (truck && e.truckKmh > 0) minOf(e.kmh, e.truckKmh) else e.kmh
+
+    /** What this vehicle will really do there when the road is clear. */
+    internal fun real(e: Edge, truck: Boolean, cruiseMph: Double): Double {
+        val town = e.density > TOWN_DENSITY && e.kmh <= TOWN_ROAD_KMH
+        return minOf(full(e, truck), cruiseMph * KMH, if (town) TOWN_KMH else Double.MAX_VALUE)
+    }
+
     /** Seconds lost by each point of a leg that runs along these [edges]. */
     fun lost(points: List<LatLon>, edges: List<Edge>, truck: Boolean, cruiseMph: Double): DoubleArray {
         val at = arrayListOf(0.0) // so many seconds lost ...
@@ -159,10 +183,9 @@ object RealTimes {
         var reached = 0.0
         for (e in edges) {
             val from = maxOf(e.fromM, reached) // roads where two pieces of the walk overlap come twice
-            val full = if (truck && e.truckKmh > 0) minOf(e.kmh, e.truckKmh) else e.kmh
+            val full = full(e, truck)
             if (e.toM <= from || full <= 0) continue
-            val town = e.density > TOWN_DENSITY && e.kmh <= TOWN_ROAD_KMH
-            val real = minOf(full, cruiseMph * KMH, if (town) TOWN_KMH else Double.MAX_VALUE)
+            val real = real(e, truck, cruiseMph)
             at.add(from)
             extra.add(extra.last())
             at.add(e.toM)
@@ -393,6 +416,10 @@ class EngineError(val code: Int, message: String) : Exception(message)
 
 /** Builds requests the way docs/ROUTING-DATA-CONTRACT.md requires. */
 object Requests {
+    /** How gladly a bicycle uses roads with traffic, 0 to 1. */
+    private const val QUIET = 0.2
+    private const val DIRECT = 0.9
+
     /** With these three on, every mapped road counts, whatever the vehicle may use. */
     val EVERY_ROAD = JSONObject().put("ignore_restrictions", true).put("ignore_access", true).put("ignore_oneways", true)
 
@@ -408,6 +435,14 @@ object Requests {
 
     fun costingOptions(v: VehicleFigures, options: RouteOptions = RouteOptions()): JSONObject {
         val o = JSONObject()
+        if (!v.type.motor) {
+            // "Shortest" is left out: it would undo the choice of quiet ways.
+            if (v.type == BaseType.WALKING) o.put("walking_speed", v.kmh)
+            else o.put("bicycle_type", "Hybrid").put("cycling_speed", v.kmh).put("use_roads", if (v.quiet) QUIET else DIRECT)
+            // A boat only where there is hardly another way: on foot the river buses in London are quicker than walking beside them.
+            o.put("use_ferry", 0.0)
+            return JSONObject().put(v.costing, o)
+        }
         for (d in Dimension.entries) o.put(d.key, v[d])
         if (options.shortest) o.put("shortest", true)
         if (options.avoidTolls) o.put("use_tolls", 0.0)
@@ -454,7 +489,9 @@ object Requests {
 
     /** Roads that take longer than the map says: used less, never shut. For route requests only: it upsets the matrix. */
     fun slower(s: SlowStretch): List<JSONObject> = listOfNotNull(s.line, s.line.reversed().takeIf { s.dirs == 3 })
-        .map { JSONObject().put("shape", Polyline.encode(it, 1e6)).put("factor", s.factor) }
+        .map { slower(it, s.factor) }
+
+    fun slower(line: List<LatLon>, factor: Double): JSONObject = JSONObject().put("shape", Polyline.encode(line, 1e6)).put("factor", factor)
 
     private fun minute(t: LocalDateTime) = "%04d-%02d-%02dT%02d:%02d".format(java.util.Locale.ROOT, t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute)
     private fun six(v: Double) = Math.round(v * 1e6) / 1e6

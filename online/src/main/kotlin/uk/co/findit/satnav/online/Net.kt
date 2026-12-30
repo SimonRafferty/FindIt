@@ -28,6 +28,7 @@ class OnlineError(
         TOO_MANY("Asked too often: waiting"), SERVER("The service has a fault"),
         BAD_DATA("The service sent something unreadable"), TOO_LARGE("The service sent too much"),
         NOT_FOUND("Nothing there"), NO_ROOM("Not enough room on this device"),
+        NOT_SAVED("This device couldn't save it"),
     }
 }
 

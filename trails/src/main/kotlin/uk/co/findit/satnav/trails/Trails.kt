@@ -40,6 +40,9 @@ class Trails(folder: File, found: FoundTrails? = null, orders: OrderBook? = null
     /** Reads and adds a file. Throws [NotALaneFile]. Matching to the map comes after, with [match]. */
     fun import(bytes: ByteArray, fileName: String?, nowMillis: Long): ImportResult = store.add(TrailFiles.read(bytes, fileName, nowMillis))
 
+    /** How many trails and tours of a file aren't here yet. */
+    fun news(bytes: ByteArray, fileName: String?, nowMillis: Long): Pair<Int, Int> = store.news(TrailFiles.read(bytes, fileName, nowMillis))
+
     /** Fits a sparse trail to the map. Needs the maps; may take a second or two. */
     fun match(trail: MyTrail, engine: RouteEngine): RoadMatch.Result? {
         if (!RoadMatch.needed(trail)) return null

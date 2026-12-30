@@ -4,8 +4,10 @@ A free sat-nav for Android that plans for the real size and weight of your vehic
 Great Britain only, for phones, tablets and Android head units (Android 8 or later).
 
 - Routes that respect height, width, weight and length limits, for a car, a van, a 4x4 or a trailer
+- Routes for a bicycle, quiet or direct, and for walking, using cycle paths and footpaths
 - The four nearest fuel stations, car parks, cafés, shops and more, with opening times
 - Clean air zones, tolls and charges for your vehicle
+- Spoken directions in a choice of nine British voices, which work without internet
 - Green lanes in England and Wales, with the closures and restrictions that are known, and your own trails and tours (GPX). Off until you switch them on in Settings, Green lanes
 - Primarily designed to work off-line.  Internet access adds: live road closures, and fuel prices if you enter your own free API keys
 - No account, no advertising, no tracking
@@ -53,16 +55,21 @@ They are off at first: switch them on in **Settings, Green lanes**. The map then
 2. Open the file. Android asks once whether your browser may install apps: allow it, then press **Install**.
    Android may warn that it doesn't know the developer, because FindIt doesn't come from the Play Store. It may take several minutes.
 3. Start FindIt and allow it to use your location.
-4. Press **Download maps** and stay on Wi-Fi: it is about 2.6 GB, and needs more free space than that while it unpacks. You can stop, and go on later.
+4. Press **Download**, tick what you want (all of it, for a new device) and press **Import**. Stay on Wi-Fi: everything together is about 2.3 GB, and needs more free space than that while it unpacks.
+   If the connection breaks, or you close FindIt, it carries on where it was. **Stop** gives up and deletes what isn't finished.
+
+If you have another device with FindIt on it, it can send you the maps directly over Wi-Fi instead: **Settings, Import and share**.
 
 A new version installs over the old one and keeps your maps and settings.
 
 ## First steps
 
 - **Vehicle:** it starts as an ordinary car. For anything bigger, open the vehicle page and enter its sizes and weight.
+- **Bicycle or walking:** add it as another vehicle, and choose it when you set off. Quiet routes prefer cycle paths and small roads, direct routes the shorter way. Road closures and limits aren't checked for these, so switch back before you drive.
+- **Voice:** Settings, Guidance has the nine voices. Press **Hear it** to compare them.
 - **Go somewhere:** press **New**, then **Search**, and type a place, a postcode or a name such as "Tesco Taunton".
 - **Settings, Online:** closures and fuel prices. National Highways and the government's Fuel Finder each want a free key of your own.
-- **Settings, Import and share:** newer maps, your own GPX files, and copying from one device to another.
+- **Settings, Import and share:** newer maps, your own GPX files, and sending maps, lanes and favourites from one device to another.
 
 ## The data
 

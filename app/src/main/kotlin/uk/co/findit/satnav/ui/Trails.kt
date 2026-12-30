@@ -512,8 +512,8 @@ fun ShareRows(model: FindItViewModel) {
     val waiting by produceState(emptyList<String>(), model.importState) { value = model.waitingData() }
     ImportRows(model)
     DownloadRow(model)
-    ShareRow("Nearby devices", "Send or receive maps, lanes, keys and favourites, straight from one FindIt to another.", "Open", urge = waiting.isEmpty() && model.mapFile != null) { model.openNearby() }
-    ShareRow("FindIt app", "Goes by Quick Share. Installing can take ten minutes.", "Send", enabled = TrailsModel.SHARE_APP) { model.trails.shareApp() }
+    ShareRow("Share with nearby devices", if (model.nearbyGoing) "An import from another device is under way." else "Send or receive maps, lanes, keys and favourites, straight from one FindIt to another.", "Share") { model.openNearby() }
+    ShareRow("Share FindIt app", "Use Android Quick Share to share the app", "Send", enabled = TrailsModel.SHARE_APP) { model.trails.shareApp() }
     ShareRow(
         "Files on this device", if (waiting.isNotEmpty()) "New from the computer: ${waiting.joinToString(", ")}" else "From a computer, a USB stick, WhatsApp or another app.",
         "Show", urge = waiting.isNotEmpty(),

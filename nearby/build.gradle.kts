@@ -18,11 +18,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-// Sends a data package from this PC to a device whose Nearby devices page is open:
-// set FINDIT_PACKAGE to the package folder, FINDIT_TO to the address shown on the device and, if not all of it is to go,
-// FINDIT_PARTS to such as closures,voice; then gradlew :nearby:sendPackage
+// Offers a data package from this PC to devices whose Nearby devices page is set to Receive:
+// set FINDIT_PACKAGE to the package folder and, if not all of it is to go, FINDIT_PARTS to such as closures,voice;
+// then gradlew :nearby:sendPackage
 tasks.register<JavaExec>("sendPackage") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("uk.co.findit.satnav.nearby.SendPackageKt")
-    args = listOf("FINDIT_PACKAGE", "FINDIT_TO", "FINDIT_PARTS").mapNotNull { System.getenv(it) }
+    args = listOf("FINDIT_PACKAGE", "FINDIT_PARTS").mapNotNull { System.getenv(it) }
 }

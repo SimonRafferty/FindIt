@@ -342,6 +342,7 @@ fun MapCanvas(
         }
     }
     LaunchedEffect(style, route) { style?.let { showRoute(it, route) } }
+    LaunchedEffect(style, route, route?.guidance) { style?.let { showQueues(it, route) } }
     LaunchedEffect(style, zonesVersion) {
         val s = style ?: return@LaunchedEffect
         val all = zones()
@@ -538,6 +539,7 @@ private fun showLane(style: Style, lane: LanePage?) {
 }
 
 private const val ROUTE = "findit-route"
+private const val QUEUES = "findit-queues"
 private const val STOPS = "findit-stops"
 private const val NEXT = "findit-next"
 private const val WARNING = "!"
@@ -561,6 +563,9 @@ private fun addRouteLayers(style: Style, day: Boolean) {
     val round = arrayOf(lineCap("round"), lineJoin("round"))
     val casing = LineLayer("$ROUTE-casing", ROUTE).withProperties(*round, lineColor(if (day) "#ffffff" else "#0a0e11"), lineWidth(13f))
     val line = LineLayer(ROUTE, ROUTE).withProperties(*round, lineColor(if (day) "#0f5fe0" else "#5aa2ff"), lineWidth(8.5f))
+    // Queues are a part of the route in another colour.
+    style.addSource(GeoJsonSource(QUEUES, EMPTY))
+    val queues = LineLayer(QUEUES, QUEUES).withProperties(*round, lineColor(if (day) "#c2410c" else "#ff7a45"), lineWidth(8.5f))
     // Closures on top of the route, but quiet: thin and dashed.
     style.addSource(GeoJsonSource(CLOSED, EMPTY))
     val isShut = Expression.eq(Expression.get("shut"), Expression.literal(true))
@@ -573,10 +578,12 @@ private fun addRouteLayers(style: Style, day: Boolean) {
     if (style.getLayer("road-label") != null) {
         style.addLayerBelow(casing, "road-label")
         style.addLayerBelow(line, "road-label")
+        style.addLayerBelow(queues, "road-label")
         style.addLayerBelow(closed, "road-label")
     } else {
         style.addLayer(casing)
         style.addLayer(line)
+        style.addLayer(queues)
         style.addLayer(closed)
     }
     addSignLayers(style)
@@ -630,6 +637,13 @@ private fun showRoute(style: Style, route: ActiveRoute?) {
         """{"type":"Feature","properties":{"letter":"$letter"},"geometry":{"type":"Point","coordinates":[${p.lon},${p.lat}]}}"""
     }
     stops.setGeoJson("""{"type":"FeatureCollection","features":[${marks.joinToString(",")}]}""")
+}
+
+private fun showQueues(style: Style, route: ActiveRoute?) {
+    val lines = route?.queues().orEmpty().joinToString(",") { line ->
+        """{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[${line.joinToString(",") { "[${it.lon},${it.lat}]" }}]}}"""
+    }
+    style.getSourceAs<GeoJsonSource>(QUEUES)?.setGeoJson("""{"type":"FeatureCollection","features":[$lines]}""")
 }
 
 fun stopLetter(index: Int): String = ('A' + index % 26).toString()

@@ -41,9 +41,11 @@ import uk.co.findit.satnav.guidance.Pronunciation
 import uk.co.findit.satnav.guidance.Sound
 import uk.co.findit.satnav.guidance.soundOf
 
-/** [speaker]: its number in Kokoro. */
+/** [speaker]: its number in the whole of Kokoro. */
 enum class VoiceChoice(val title: String, val note: String, val speaker: Int?) {
-    LILY("Lily", "woman", 23), DANIEL("Daniel", "man", 24), CORI("Cori", "woman, for slow devices", null);
+    LILY("Lily", "woman", 23), ALICE("Alice", "woman", 20), EMMA("Emma", "woman", 21), ISABELLA("Isabella", "woman", 22),
+    DANIEL("Daniel", "man", 24), FABLE("Fable", "man", 25), GEORGE("George", "man", 26), LEWIS("Lewis", "man", 27),
+    CORI("Cori", "woman, for slow devices", null);
 
     val clips get() = name.lowercase()
 }
@@ -56,7 +58,7 @@ class VoiceStatus(val used: String, val why: String?)
  *
  * Nothing waits for them to make a sentence: they speak from ready-made clips, and from pieces with a road's name in them that
  * are made long before they are due. When such a piece isn't ready, the shorter sentence without names is said. The clips of
- * Lily and Daniel (Kokoro) come with the voices, those of Cori (Piper), for slow devices, with the app
+ * the others (Kokoro) come with the voices, those of Cori (Piper), for slow devices, with the app
  * (no. 110). Only one of the two is ever loaded. When memory gets short, the clips stay and only Kokoro goes: Cori then says what there is no clip for, nor a
  * shorter sentence. Sentences are made on one thread, played on another, and chimes sound on a third: they never wait. Use it from the main thread.
  */
@@ -75,8 +77,7 @@ class Speaker(private val context: Context) {
     private val ringing = Executors.newSingleThreadExecutor { Thread(it, "chimes") }
     /** Cori's clips, once they have been taken out of the app. */
     @Volatile private var coris: ClipBook? = null
-    /** The questions of hands-free speech, by the names of Lily and Daniel, whose other clips come with the voices. */
-    @Volatile private var talk: Map<String, ClipBook> = emptyMap()
+    private val opus = OpusClips()
     /** Told of on the main thread: a sentence was left out, being so many milliseconds too late. */
     var onLate: ((Long) -> Unit)? = null
 
@@ -122,7 +123,8 @@ class Speaker(private val context: Context) {
         for (thread in listOf(playing, ringing)) thread.execute { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
         inBackground {
             coris = unpacked("cori")
-            talk = listOf(VoiceChoice.LILY, VoiceChoice.DANIEL).mapNotNull { v -> unpacked("${v.clips}-talk")?.let { v.title to it } }.toMap()
+            // What earlier versions had put there.
+            File(context.noBackupFilesDir, "clips").listFiles()?.filter { "-talk." in it.name }?.forEach { it.delete() }
             settle()
         }
         // The app was ended while the voice was being loaded: by that, or by something else.
@@ -178,7 +180,9 @@ class Speaker(private val context: Context) {
             var engine = Engine.FEMALE
             var book: ClipBook? = null
             if (choice.speaker != null) {
-                if (hasKokoro(folder)) {
+                if (hasKokoro(folder) && !hasClips(folder, choice)) {
+                    why = "${choice.title} comes with the new voices: get them in Import and share."
+                } else if (hasKokoro(folder)) {
                     why = against()
                     if (why == null) {
                         book = old?.takeIf { it.folder == folder && it.title == choice.title }?.book ?: book(folder, choice)
@@ -234,7 +238,7 @@ class Speaker(private val context: Context) {
     private fun tight(needed: Long): Boolean = ActivityManager.MemoryInfo().also(memory::getMemoryInfo).let { it.lowMemory || it.availMem - it.threshold < needed }
 
     private fun book(folder: File, choice: VoiceChoice): ClipBook? = try {
-        ClipBook(File(folder, "clips/${choice.clips}.bin"), File(folder, "clips/${choice.clips}.tsv"))
+        ClipBook(File(folder, "clips/${choice.clips}.bin"), File(folder, "clips/${choice.clips}.tsv"), opus)
     } catch (e: IOException) {
         Log.w(TAG, "No clips of ${choice.title}", e)
         null
@@ -290,17 +294,20 @@ class Speaker(private val context: Context) {
         if (voice.book == null) return synchronized(ready) { ready[text] }?.seconds
         val pieces = compose(voice, text) ?: return null
         // As in ClipBook.join, near enough.
-        return pieces.sumOf { (key, _) -> voice.book.seconds(key) ?: talk[voice.title]?.seconds(key) ?: synchronized(ready) { ready[key] }?.seconds ?: 0.0 } + 0.13 * (pieces.size - 1)
+        return pieces.sumOf { (key, _) -> voice.book.seconds(key) ?: synchronized(ready) { ready[key] }?.seconds ?: 0.0 } + 0.13 * (pieces.size - 1)
     }
 
     /** The pieces of this sentence, if every one of them is there. */
     private fun compose(voice: Voice, text: String): List<Pair<String, Char>>? {
         val book = voice.book ?: return null
-        return FixedSpeech.pieces(text) { it in book || talk[voice.title]?.contains(it) == true || synchronized(ready) { it in ready } }
+        return FixedSpeech.pieces(text) { it in book || synchronized(ready) { it in ready } }
     }
 
-    private fun join(book: ClipBook, pieces: List<Pair<String, Char>>, more: ClipBook? = null): Sound? = try {
-        ClipBook.join(pieces.map { (key, after) -> (book.read(key) ?: more?.read(key) ?: synchronized(ready) { ready[key] }?.samples ?: return null) to after }, book.rate)
+    /** Not on the main thread: unpacking the clips takes a moment. [made]: those of the pieces that were made on this device. */
+    private fun join(book: ClipBook, pieces: List<Pair<String, Char>>, made: Map<String, Sound> = emptyMap()): Sound? = try {
+        val began = SystemClock.elapsedRealtime()
+        ClipBook.join(pieces.map { (key, after) -> (book.read(key) ?: made[key]?.samples ?: return null) to after }, book.rate)
+            .also { Log.i(TAG, "Voice: ${pieces.size} pieces put together in ${SystemClock.elapsedRealtime() - began} ms") }
     } catch (e: IOException) {
         Log.w(TAG, "Can't read a clip", e)
         null
@@ -312,26 +319,27 @@ class Speaker(private val context: Context) {
     fun say(text: String, shorter: String? = null, untilMs: Long? = null, done: () -> Unit) {
         val mine = turn.get()
         plays.incrementAndGet()
-        wanted?.let { fromPieces(it, text, shorter) }?.let { return play(it, mine, untilMs, done) }
+        wanted?.let { fromPieces(it, text, shorter) }?.let { return play(mine, untilMs, done, it) }
         val began = SystemClock.elapsedRealtime()
         inBackground {
-            val sound = soundOf({ wanted.takeIf { mine == turn.get() } }, { fromPieces(it, text, shorter) }, { inParts(it, text) })
+            val sound = soundOf({ wanted.takeIf { mine == turn.get() } }, { v -> fromPieces(v, text, shorter)?.invoke() }, { inParts(it, text) })
             val late = SystemClock.elapsedRealtime() - began
             if (late > 300) Log.i(TAG, "Voice: a sentence was ready $late ms late")
-            play(sound, mine, untilMs, done)
+            play(mine, untilMs, done) { sound }
         }
     }
 
-    /** From clips, and pieces made ahead; without its names when those aren't there. */
-    private fun fromPieces(voice: Voice, text: String, shorter: String?): Sound? {
+    /** From clips, and pieces made ahead; without its names when those aren't there. What comes back puts it together. */
+    private fun fromPieces(voice: Voice, text: String, shorter: String?): (() -> Sound?)? {
         val book = voice.book ?: return null
         val whole = compose(voice, text)
         val pieces = whole ?: shorter?.let { compose(voice, it) } ?: return null
-        val more = talk[voice.title]
-        val sound = join(book, pieces, more) ?: return null
-        val clips = pieces.count { it.first in book || more?.contains(it.first) == true }
+        val clips = pieces.count { it.first in book }
+        // Kept now: by the time it is said they may have made room for others.
+        val made = synchronized(ready) { pieces.mapNotNull { (key, _) -> if (key in book) null else ready[key]?.let { key to it } } }.toMap()
+        if (clips + pieces.count { it.first in made } < pieces.size) return null
         Log.i(TAG, "Voice: ${if (whole == null) "the shorter sentence, " else ""}from $clips ready-made clips" + if (clips < pieces.size) " and ${pieces.size - clips} made ahead" else "")
-        return sound
+        return { join(book, pieces, made) }
     }
 
     /** To hear a voice before choosing it. False: it has no clip, so only the one in use can be heard. */
@@ -339,10 +347,9 @@ class Speaker(private val context: Context) {
         val folder = asked?.first?.takeIf(::hasKokoro) ?: return false
         val book = book(folder, choice) ?: return false
         val pieces = FixedSpeech.pieces(Fixed.SAMPLE) { it in book } ?: return false
-        val sound = join(book, pieces) ?: return false
         stop()
         plays.incrementAndGet()
-        play(sound, turn.get(), null) {}
+        play(turn.get(), null, {}) { join(book, pieces) }
         return true
     }
 
@@ -392,6 +399,8 @@ class Speaker(private val context: Context) {
             kokoro = OfflineTtsKokoroModelConfig(
                 model = "$folder/kokoro/model.onnx", voices = "$folder/kokoro/voices.bin", tokens = "$folder/kokoro/tokens.txt", dataDir = espeak,
                 lexicon = "$folder/kokoro/lexicon-gb-en.txt",
+                // Without it the British voices speak with American sounds.
+                lang = "en",
             ),
             numThreads = if (Runtime.getRuntime().availableProcessors() >= 8) 4 else 2,
         ) else OfflineTtsModelConfig(
@@ -418,7 +427,7 @@ class Speaker(private val context: Context) {
     private fun measure(tts: OfflineTts, voice: Voice) {
         val speed = (1..2).minOf {
             val began = SystemClock.elapsedRealtime()
-            val made = tts.generate("Turn left onto Mill Lane, towards the town centre.", voice.speaker, 1f)
+            val made = tts.generate("Turn left onto Mill Lane, towards the town centre.", numberOf(voice), 1f)
             (SystemClock.elapsedRealtime() - began) / 1000f / (made.samples.size.toFloat() / made.sampleRate).coerceAtLeast(0.1f)
         }
         Log.i(TAG, String.format(Locale.UK, "Voice: %.2f of real time on this device", speed))
@@ -430,7 +439,7 @@ class Speaker(private val context: Context) {
         val parts = FixedSpeech.sentences(text)
         if (!voice.own || voice.book == null || parts.size < 2) return make(voice, text)
         for (part in parts) if (compose(voice, part) == null) make(voice, part) ?: return null
-        return fromPieces(voice, text, null) ?: make(voice, text)
+        return fromPieces(voice, text, null)?.invoke() ?: make(voice, text)
     }
 
     private fun make(voice: Voice, text: String): Sound? {
@@ -443,7 +452,7 @@ class Speaker(private val context: Context) {
             return null
         }
         return try {
-            val made = (open(voice) ?: return null).generate(pronunciation.of(text).let { if (kokoro) Phrases.spelt(it) else it }, if (kokoro) voice.speaker else 0, 1f)
+            val made = (open(voice) ?: return null).generate(Phrases.spelt(pronunciation.of(Phrases.british(text))), if (kokoro) numberOf(voice) else 0, 1f)
             if (made.samples.isEmpty()) return null
             val sound = if (book != null) {
                 // Cut and as loud as the clips, to fit between them.
@@ -492,9 +501,9 @@ class Speaker(private val context: Context) {
     // ---- playing ----
 
     /** After [plays] has gone up. */
-    private fun play(sound: Sound?, mine: Int, untilMs: Long?, done: () -> Unit) = playing.execute {
+    private fun play(mine: Int, untilMs: Long?, done: () -> Unit, sound: () -> Sound?) = playing.execute {
         try {
-            if (sound != null) playNow(sound, mine, untilMs)
+            if (mine == turn.get()) sound()?.let { playNow(it, mine, untilMs) }
         } finally {
             plays.decrementAndGet()
             main.post(done)
@@ -577,10 +586,18 @@ class Speaker(private val context: Context) {
 
         private fun hasKokoro(folder: File) = listOf("model.onnx", "voices.bin", "tokens.txt", "lexicon-gb-en.txt").all { File(folder, "kokoro/$it").isFile }
 
-        /** Either package: the one with Lily and Daniel, or the first, with the northern man. */
+        private fun hasClips(folder: File, v: VoiceChoice) = listOf("bin", "tsv").all { File(folder, "clips/${v.clips}.$it").isFile }
+
+        /** The newer packages have only the British speakers, from the first of them on. The older ones have all 54. */
+        private fun numberOf(voice: Voice) = if (File(voice.folder, "kokoro/voices.bin").length() == BRITISH * STYLE_BYTES) voice.speaker - FIRST_BRITISH else voice.speaker
+        private const val FIRST_BRITISH = 20
+        private const val BRITISH = 8
+        private const val STYLE_BYTES = 510L * 256 * 4
+
+        /** Any package: the one with eight Kokoro voices, that with only Lily and Daniel, or the first, with the northern man. */
         fun complete(folder: File): Boolean {
             fun piper(name: String) = File(folder, "$name.onnx").isFile && File(folder, "$name.tokens.txt").isFile
-            val clips = VoiceChoice.entries.all { v -> listOf("bin", "tsv").all { File(folder, "clips/${v.clips}.$it").isFile } }
+            val clips = listOf(VoiceChoice.LILY, VoiceChoice.DANIEL, VoiceChoice.CORI).all { hasClips(folder, it) }
             return piper("female") && (hasKokoro(folder) && clips || piper("male")) &&
                 File(folder, "espeak-ng-data/phontab").isFile && File(folder, "espeak-ng-data/en_dict").isFile
         }

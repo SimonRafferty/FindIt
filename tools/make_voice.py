@@ -1,19 +1,17 @@
-"""Gathers the voices into data/voice, from which make_package.py makes the "voice" part.
+"""Makes the sound of the ready-made clips; pack_voice.py then packs them into data/voice.
 
     gradlew :guidance:test --tests *LimitFiguresTest*         (are all limits of the data in the list? If not it adds them: run it again)
     gradlew :guidance:test --tests *FixedSpeechTest*          (writes the list of sentences: guidance/build/clips.tsv)
-    python tools/make_voice.py <folder with Kokoro v1.0, or data/voice/kokoro when it is there already>
-        (to use more of the PC first run it several times at once with "lily 0/3", "lily 1/3", ... after the folder: each makes its share)
-    gradlew :guidance:test --tests *FixedSpeechTest*          (is there a clip for each sentence?)
+    python tools/make_voice.py <voice> [0/3]                  (one of SPEAKERS; to use more of the PC run it several times at once with 0/3, 1/3, 2/3)
+    python tools/make_voice.py cori                           (Cori's clips, which are in the app)
+    python tools/pack_voice.py                                (what the app gets: see there)
 
-Needs sherpa-onnx 1.13.8 (the version in the app), numpy, and Cori (female.onnx, female.tokens.txt, female.txt) with
-espeak-ng-data in data/voice already. Copies Kokoro (Lily and Daniel) and makes the ready-made clips with it: IMA ADPCM, read by
-ClipBook.kt. Clips that are there already and whose sentence is still the same are kept, so a changed list takes little time.
-Python because sherpa-onnx is ready for it here, and it only runs on the PC.
+Needs sherpa-onnx 1.13.8 (the version in the app), numpy, and the voices as they were published in data/voice-work/full: kokoro/ and
+female.onnx. Their small forms in data/voice are for the devices only. Sound that is there already and whose sentence is still the same
+is kept, so a changed list takes little time. Python because sherpa-onnx is ready for it here, and it only runs on the PC.
 """
 import json
 import re
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -23,7 +21,9 @@ import sherpa_onnx
 
 APP = Path(__file__).resolve().parents[1]
 OUT = APP.parent / "data/voice"
-SPEAKERS = {"lily": 23, "daniel": 24}
+FULL = APP.parent / "data/voice-work/full"
+# All the British ones of Kokoro v1.0, which has 54.
+SPEAKERS = {"alice": 20, "emma": 21, "isabella": 22, "lily": 23, "daniel": 24, "fable": 25, "george": 26, "lewis": 27}
 QUIET = 0.006
 LOUD = 0.12  # of the voiced parts, for both alike
 
@@ -61,80 +61,60 @@ def adpcm(samples) -> bytes:
     return bytes(a | b << 4 for a, b in zip(codes[::2], codes[1::2]))
 
 
-def copy_kokoro(source: Path):
-    folder = OUT / "kokoro"
-    if source.resolve() == folder.resolve():  # it is there already, prepared
-        return folder
-    folder.mkdir(exist_ok=True)
-    for name in ("model.onnx", "voices.bin", "tokens.txt", "LICENSE"):
-        # Packages made earlier share these files (hard links): never written into, always replaced.
-        (folder / name).unlink(missing_ok=True)
-        shutil.copyfile(source / name, folder / name)
-    # As it comes, "a" is always the letter. Here it is the word, and the letter is "ay": see Phrases.spelt.
-    words = (source / "lexicon-gb-en.txt").read_text(encoding="utf8")
-    words, n = re.subn(r"(?m)^a A$", "a \u0250\nay \u02c8 A", words)
-    if n != 1:
-        sys.exit("the word list is not as expected")
-    (folder / "lexicon-gb-en.txt").unlink(missing_ok=True)
-    (folder / "lexicon-gb-en.txt").write_text(words, encoding="utf8", newline="\n")
-    return folder
+def rows_of_list():
+    return [r.split("\t") for r in (APP / "guidance/build/clips.tsv").read_text(encoding="utf8").splitlines() if r]
+
+
+def key_of(prompt):
+    return prompt.rstrip(".,;").lower()
+
+
+def cut(samples, rate):
+    x = np.array(samples, dtype=np.float32)
+    loud = np.flatnonzero(np.abs(x) > QUIET)
+    if len(loud) == 0:
+        sys.exit("nothing to hear")
+    return x[max(0, loud[0] - rate // 50):loud[-1] + rate // 25]
+
+
+def file_of(key):
+    return re.sub(r"\W+", "-", key) + ".npy"
 
 
 def main():
-    if sys.argv[1] == "talk":
-        return talk_in_app(APP / "app/src/main/assets/clips")
+    rows = rows_of_list()
     if sys.argv[1] == "cori":
-        return cori_in_app([r.split("\t") for r in (APP / "guidance/build/clips.tsv").read_text(encoding="utf8").splitlines() if r])
-    share = sys.argv[2:4]
-    k = OUT / "kokoro" if share else copy_kokoro(Path(sys.argv[1]))
-    rows = [r.split("\t") for r in (APP / "guidance/build/clips.tsv").read_text(encoding="utf8").splitlines() if r]
+        return cori_in_app(rows)
+    voice, share = sys.argv[1], sys.argv[2:3]
+    part, parts = map(int, share[0].split("/")) if share else (0, 1)
+    texts = {key: text for key, text in rows} | {key_of(t): t for t in PROMPTS}
+    if len({file_of(k) for k in texts}) != len(texts):
+        sys.exit("two sentences would have the same file")
+    k = FULL / "kokoro"
     tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
         kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(model=str(k / "model.onnx"), voices=str(k / "voices.bin"), tokens=str(k / "tokens.txt"),
-                                                       data_dir=str(OUT / "espeak-ng-data"), lexicon=str(k / "lexicon-gb-en.txt")), num_threads=1 if share else 4)))
-    clips = OUT / "clips"
-    clips.mkdir(exist_ok=True)
-    # What the clips were made from, with the sound as made; not part of the package.
-    work = OUT.parent / "voice-work"
-    for voice, sid in SPEAKERS.items():
-        if share and voice != share[0]:
+                                                       data_dir=str(OUT / "espeak-ng-data"), lexicon=str(k / "lexicon-gb-en.txt"), lang="en"), num_threads=1 if share else 4)))
+    # "en" is British for the engine. Without it, it gives them American sounds.
+    work = OUT.parent / "voice-work/british" / voice
+    work.mkdir(parents=True, exist_ok=True)
+    list_file = work / f"made{part if share else ''}.json"
+    # What each was made from, as it was spoken.
+    made = {}
+    for file in work.glob("made*.json"):
+        made.update(json.loads(file.read_text(encoding="utf8")))
+    began, new = time.time(), 0
+    for i, (key, text) in enumerate(texts.items()):
+        file, said = work / file_of(key), british(text)
+        if i % parts != part or made.get(key) == said and file.exists():
             continue
-        part, parts = map(int, share[1].split("/")) if share else (0, 1)
-        (work / voice).mkdir(parents=True, exist_ok=True)
-        list_file = work / voice / f"made{part if share else ''}.json"
-        made = {}
-        for file in (work / voice).glob("made*.json"):
-            made.update(json.loads(file.read_text(encoding="utf8")))
-        began, new = time.time(), 0
-        sounds = {}
-        for i, (key, text) in enumerate(rows):
-            if i % parts != part:
-                continue
-            file = work / voice / (re.sub(r"\W+", "-", key) + ".npy")
-            if made.get(key) != text or not file.exists():
-                a = tts.generate(text, sid=sid, speed=1.0)
-                x = np.array(a.samples, dtype=np.float32)
-                loud = np.flatnonzero(np.abs(x) > QUIET)
-                if len(loud) == 0:
-                    sys.exit(f"{voice}: nothing to hear of {text!r}")
-                x = x[max(0, loud[0] - a.sample_rate // 50):loud[-1] + a.sample_rate // 25]
-                np.save(file, x)
-                made[key] = text
-                new += 1
-                rate = a.sample_rate
-                if new % 100 == 0:
-                    list_file.write_text(json.dumps(made), encoding="utf8")
-                    print(f"{voice}: {i + 1} of {len(rows)}, {time.time() - began:.0f} s", flush=True)
-            sounds[key] = np.load(file)
-        list_file.write_text(json.dumps(made), encoding="utf8")
-        if share:
-            return
-        # One factor for the whole voice, so that the pieces of a sentence fit together.
-        voiced = np.concatenate(list(sounds.values()))
-        voiced = voiced[np.abs(voiced) > 0.02]
-        gain = round(float(LOUD / np.sqrt(np.mean(voiced ** 2))), 3)
-        rate = tts.sample_rate
-        write(clips, voice, sounds, gain, rate)
-    cori(rows, clips)
+        np.save(file, cut(tts.generate(said, sid=SPEAKERS[voice], speed=1.0).samples, tts.sample_rate))
+        made[key] = said
+        new += 1
+        if new % 100 == 0:
+            list_file.write_text(json.dumps(made), encoding="utf8")
+            print(f"{voice} {part}: {i + 1} of {len(texts)}, {time.time() - began:.0f} s", flush=True)
+    list_file.write_text(json.dumps(made), encoding="utf8")
+    print(f"{voice} {part}: {new} made, {time.time() - began:.0f} s", flush=True)
 
 
 # Left out of Cori's clips, which are in the app: figures of limits and charges. There is a shorter sentence without them.
@@ -146,10 +126,22 @@ PROMPTS = ["Please say yes or no.", "Sorry, I didn't catch that. Please say it a
            "Shall I add it as a stop?", "Shall I change the destination?", "Is that right?", "Cancel the route?", "Route cancelled.", "Where would you like to go?",
            "I can't find one near here.", "I can't find one near there.", "What are you looking for?", "Say a kind of place, a shop, an address or a town.", "In which area?",
            "Say a town, or nearest.", "Which town?", "Which one?", "Say its name, or nearest.", "Which street, and what number?"]
+# A quicker way on the drive: TripModel.offer. Numbers in words, as Phrases.aloud has them: five to sixty.
+ONES = "one two three four five six seven eight nine".split()
+COUNTED = (ONES + "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+           + [t + e for t in ("twenty", "thirty", "forty", "fifty") for e in [""] + ["-" + o for o in ONES]] + ["sixty"])[4:]
+PROMPTS += ["Congestion ahead.", "There is a quicker way.", "Re-routing can save more than an hour.", "Would you like me to re-route?", "Re-routing.", "OK, staying on this route.",
+            "It's too late for that turn.", "I'll look again."] + [f"Re-routing can save {n} minutes." for n in COUNTED]
 # The kinds of places, as the search data calls them: "Car park. In which area?"
 PROMPTS += [t + "." for t in ("Campsite", "Motorhome services", "Tyres", "Garage", "Car parts", "Fuel", "LPG", "EV charging", "Car park", "Toilets", "Cafe", "Fast food", "Restaurant", "Pub",
                               "Hotel", "Supermarket", "Convenience store", "Cash machine", "Bank", "Post office", "Pharmacy", "Hospital", "Doctor", "Dentist", "Vet", "Police station", "DIY",
                               "Outdoor shop", "Car wash", "Motorway services", "Picnic site", "Viewpoint", "Attraction", "Railway station", "Airport", "Golf course", "School", "Church", "Recycling centre")]
+
+
+def british(text):
+    """Route is said "root" (the owner's wish). Kokoro says "rout", whatever its word list has. As Phrases.british."""
+    text = re.sub(r"\b([Rr])e-?(?=rout(e|es|ed|ing)\b)", r"\1ee-", text)  # not "ray"
+    return re.sub(r"\b([Rr])out(e|es|ed|ing)\b", lambda m: m[1] + "oot" + {"e": "", "es": "s"}.get(m[2], m[2]), text)
 
 
 def cori_in_app(rows):
@@ -157,12 +149,12 @@ def cori_in_app(rows):
 
     python tools/make_voice.py cori"""
     tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=sherpa_onnx.OfflineTtsVitsModelConfig(
-        model=str(OUT / "female.onnx"), tokens=str(OUT / "female.tokens.txt"), data_dir=str(OUT / "espeak-ng-data")), num_threads=4)))
+        model=str(FULL / "female.onnx"), tokens=str(OUT / "female.tokens.txt"), data_dir=str(OUT / "espeak-ng-data")), num_threads=4)))
     sounds = {}
     for key, text in rows:
         if FIGURES.search(text):
             continue
-        a = tts.generate(re.sub(r"\bay\b", "A", text), sid=0, speed=1.0)
+        a = tts.generate(british(text), sid=0, speed=1.0)
         x = np.array(a.samples, dtype=np.float32)
         loud = np.flatnonzero(np.abs(x) > QUIET)
         # This voice's loudness differs from one sentence to the next: each is made alike.
@@ -170,7 +162,7 @@ def cori_in_app(rows):
         voiced = x[np.abs(x) > 0.02]
         sounds[key] = x * float(LOUD / np.sqrt(np.mean(voiced ** 2)))
     for text in PROMPTS:
-        a = tts.generate(text, sid=0, speed=1.0)
+        a = tts.generate(british(text), sid=0, speed=1.0)
         x = np.array(a.samples, dtype=np.float32)
         loud = np.flatnonzero(np.abs(x) > QUIET)
         x = x[max(0, loud[0] - a.sample_rate // 50):loud[-1] + a.sample_rate // 25]
@@ -179,24 +171,9 @@ def cori_in_app(rows):
     folder = APP / "app/src/main/assets/clips"
     folder.mkdir(parents=True, exist_ok=True)
     write(folder, "cori", sounds, 1.0, a.sample_rate)
-    talk_in_app(folder)
-
-
-def talk_in_app(folder):
-    """The hands-free questions by Lily and Daniel: their other clips come with the voices, which need not be installed again for these."""
-    k = OUT / "kokoro"
-    tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
-        kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(model=str(k / "model.onnx"), voices=str(k / "voices.bin"), tokens=str(k / "tokens.txt"),
-                                                       data_dir=str(OUT / "espeak-ng-data"), lexicon=str(k / "lexicon-gb-en.txt")), num_threads=4)))
-    for voice, sid in SPEAKERS.items():
-        sounds = {}
-        for text in PROMPTS:
-            x = np.array(tts.generate(text, sid=sid, speed=1.0).samples, dtype=np.float32)
-            loud = np.flatnonzero(np.abs(x) > QUIET)
-            x = x[max(0, loud[0] - tts.sample_rate // 50):loud[-1] + tts.sample_rate // 25]
-            voiced = x[np.abs(x) > 0.02]
-            sounds[text.rstrip(".,;").lower()] = x * float(LOUD / np.sqrt(np.mean(voiced ** 2)))
-        write(folder, f"{voice}-talk", sounds, 1.0, tts.sample_rate)
+    clips = OUT / "clips"
+    clips.mkdir(exist_ok=True)
+    cori(rows, clips)
 
 
 def cori(rows, clips):
@@ -204,8 +181,8 @@ def cori(rows, clips):
     text = next(text for key, text in rows if key.startswith("in a quarter of a mile, at the roundabout"))
     key = next(key for key, t in rows if t == text)
     tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=sherpa_onnx.OfflineTtsVitsModelConfig(
-        model=str(OUT / "female.onnx"), tokens=str(OUT / "female.tokens.txt"), data_dir=str(OUT / "espeak-ng-data")))))
-    a = tts.generate(text.replace(" ay ", " A "), sid=0, speed=1.0)
+        model=str(FULL / "female.onnx"), tokens=str(OUT / "female.tokens.txt"), data_dir=str(OUT / "espeak-ng-data")))))
+    a = tts.generate(text, sid=0, speed=1.0)
     x = np.array(a.samples, dtype=np.float32)
     write(clips, "cori", {key: x}, round(float(0.9 / np.abs(x).max()), 3), a.sample_rate)
 

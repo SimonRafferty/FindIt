@@ -34,7 +34,7 @@ class LaneVehicle(val goods: Boolean, val widthM: Double?, val heightM: Double?,
             // With a trailer of unknown size the whole is unknown too.
             fun both(a: Double, b: Double?, how: (Double, Double) -> Double) = known(a)?.let { x -> if (t == null) x else b?.let(::known)?.let { how(x, it) } }
             return LaneVehicle(
-                v.baseType != BaseType.CAR, both(v.widthM, t?.widthM, ::maxOf), both(v.heightM, t?.heightM, ::maxOf), both(v.lengthM, t?.lengthM) { a, b -> a + b },
+                v.baseType.goods, both(v.widthM, t?.widthM, ::maxOf), both(v.heightM, t?.heightM, ::maxOf), both(v.lengthM, t?.lengthM) { a, b -> a + b },
                 known(t?.trainWeightKg ?: v.grossWeightKg)?.div(1000),
             )
         }

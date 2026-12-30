@@ -20,8 +20,8 @@ android {
         applicationId = "uk.co.findit.satnav"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "0.23.12"
+        versionCode = 63
+        versionName = "0.27.0"
         // Whether FindIt looks for new map data by itself: off until something is published there and the owner has agreed to it.
         // With it off, it asks that address only when the user presses "Download maps". -PdataUpdates switches it on for a test.
         buildConfigField("boolean", "DATA_UPDATES", project.hasProperty("dataUpdates").toString())

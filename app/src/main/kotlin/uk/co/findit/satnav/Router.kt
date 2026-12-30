@@ -29,6 +29,8 @@ import org.json.JSONException
 import org.json.JSONArray
 import org.json.JSONObject
 import uk.co.findit.satnav.core.DataPart
+import uk.co.findit.satnav.core.Edge
+import uk.co.findit.satnav.core.EitherPlanner
 import uk.co.findit.satnav.core.EngineError
 import uk.co.findit.satnav.core.LatLon
 import uk.co.findit.satnav.core.ClosestPoint
@@ -36,6 +38,7 @@ import uk.co.findit.satnav.core.Trip
 import uk.co.findit.satnav.core.Route
 import uk.co.findit.satnav.core.Review
 import uk.co.findit.satnav.core.Requests
+import uk.co.findit.satnav.core.PathPlanner
 import uk.co.findit.satnav.core.PlanResult
 import uk.co.findit.satnav.core.Place
 import uk.co.findit.satnav.core.LimitedEngine
@@ -58,11 +61,13 @@ import uk.co.findit.satnav.core.RoutePlanner
 import uk.co.findit.satnav.core.RoutingRefused
 import uk.co.findit.satnav.core.RoutingRules
 import uk.co.findit.satnav.core.SlowStretch
+import uk.co.findit.satnav.core.SpeedSource
 import uk.co.findit.satnav.core.TileRules
 import uk.co.findit.satnav.core.TripPlanner
 import uk.co.findit.satnav.core.Vehicle
 import uk.co.findit.satnav.core.VehicleFigures
 import uk.co.findit.satnav.core.ZonePlanner
+import uk.co.findit.satnav.online.FlowSpeeds
 import uk.co.findit.satnav.online.LiveRoads
 import uk.co.findit.satnav.online.LiveTraffic
 import uk.co.findit.satnav.online.RoadPlacer
@@ -76,6 +81,8 @@ import uk.co.findit.satnav.zones.ZoneBook
 class Router(
     private val data: MapData, private val configDir: File, private val today: () -> LocalDate,
     private val traffic: () -> LiveTraffic?, private val utcNow: () -> Instant,
+    /** Measured traffic; null while there is no key, or no connection. */
+    private val flow: () -> FlowSpeeds? = { null },
     /** There was no time to look at every live closure near a route: look again soon. */
     private val onUnfinished: () -> Unit = {},
     /** The road ahead has been looked at, for whoever asked with [watch]. Called on the routing thread. */
@@ -201,16 +208,16 @@ class Router(
      * Runs [work] on the routing thread. Cancelling the coroutine stops it at the next engine call. [patience]: that many
      * times the usual time and calls, for a device or a trip that has shown to need more; never more than [Budget.MOST_PATIENCE].
      */
-    suspend fun <T> plan(budget: Budget = Budget.PLAN, patience: Int = 1, work: (TripPlanner) -> T): T {
+    suspend fun <T> plan(budget: Budget = Budget.PLAN, patience: Int = 1, traffic: Long = if (budget == Budget.PLAN) FLOW_MINUTES else FLOW_DRIVING, work: (TripPlanner) -> T): T {
         wanted.incrementAndGet()
         try {
-            return planned(budget, patience, work)
+            return planned(budget, patience, traffic, work)
         } finally {
             wanted.decrementAndGet()
         }
     }
 
-    private suspend fun <T> planned(budget: Budget, patience: Int, work: (TripPlanner) -> T): T = withContext(thread) {
+    private suspend fun <T> planned(budget: Budget, patience: Int, traffic: Long, work: (TripPlanner) -> T): T = withContext(thread) {
         val job = currentCoroutineContext()
         job.ensureActive()
         val limit = WorkLimit()
@@ -229,10 +236,10 @@ class Router(
                 live?.let { glance(it, rules, limit) }
             }
             // On the way what isn't placed yet can wait for the next look.
-            val roads = LivePlanner(planner, rules, limit, source(rules, engine, if (budget == Budget.ON_THE_WAY) 1 else 4) { job.ensureActive() })
+            val roads = LivePlanner(planner, rules, limit, speeds(budget, traffic) { job.ensureActive() }, source(rules, engine, if (budget == Budget.ON_THE_WAY) 1 else 4) { job.ensureActive() })
             live = roads
             glance(roads, rules, limit)
-            work(LaneTrips(ZonePlanner(roads, zones(), limit))).also { if (unfinished) onUnfinished() }
+            work(LaneTrips(EitherPlanner(ZonePlanner(roads, zones(), limit), PathPlanner(engine, rules.splits) { job.ensureActive() }))).also { if (unfinished) onUnfinished() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: RoutingRefused) {
@@ -269,7 +276,7 @@ class Router(
     /** The zones to tint on the map. */
     suspend fun tints(vehicle: Vehicle, local: LocalDateTime): List<ZoneAdvice.Tint> = withContext(thread) {
         try {
-            zones()?.tints(vehicle, local).orEmpty()
+            if (!vehicle.baseType.motor) emptyList() else zones()?.tints(vehicle, local).orEmpty()
         } catch (e: Exception) {
             Log.w(TAG, "Zones can't be drawn", e)
             emptyList()
@@ -347,6 +354,17 @@ class Router(
         found.takeIf { !gaveUp }
     }
 
+    /** Speeds measured just now. The only thing here that waits for the internet, and the less the more urgent the route is. */
+    private fun speeds(budget: Budget, minutes: Long, keepGoing: () -> Unit): SpeedSource? {
+        val flow = flow() ?: return null
+        val until = SystemClock.elapsedRealtime() + if (budget == Budget.ON_THE_WAY) FLOW_SOON_MS else FLOW_MS
+        return object : SpeedSource {
+            override fun until(): LocalDateTime = LocalDateTime.ofInstant(utcNow(), LONDON).plusMinutes(minutes)
+            // One wait for the whole request, however many routes are tried.
+            override fun on(edges: List<Edge>) = flow.on(edges, utcNow(), maxOf(0, until - SystemClock.elapsedRealtime()), keepGoing)
+        }
+    }
+
     /** Live closures and slow roads on these very tiles. Nothing here waits for the internet. */
     private fun source(rules: RoutingRules, engine: RouteEngine, more: Int, keepGoing: () -> Unit): LiveSource? {
         val live = traffic() ?: return null
@@ -365,7 +383,7 @@ class Router(
     }
 
     private fun rulesFrom(found: LiveRoads): LiveRules? {
-        val slow = found.slow.flatMap { s -> s.pieces.map { SlowStretch(it.at, it.headingDeg, it.dirs, it.line, s.factor, s::activeAt) } }
+        val slow = found.slow.flatMap { s -> s.pieces.map { SlowStretch(it.at, it.headingDeg, it.dirs, it.line, s.factor, activeAt = s::activeAt) } }
         return if (found.closures == null && slow.isEmpty()) null else LiveRules(found.closures, slow)
     }
 
@@ -532,13 +550,21 @@ class Router(
         override fun closest(trip: Trip, failed: PlanResult.Unreachable, streets: (LatLon, Double) -> List<Place>): ClosestPoint? = null
     }
 
-    private companion object {
-        const val TAG = "FindIt"
-        const val DRAW_MS = 200L
+    companion object {
+        /** So much of a new route is looked at for traffic. Farther ahead, today's queue may be gone. */
+        const val FLOW_MINUTES = 60L
+        private const val TAG = "FindIt"
+        private const val DRAW_MS = 200L
+        /** Longest wait for measured speeds: in all for one request, and when the driver is waiting on the road. */
+        private const val FLOW_MS = 6_000L
+        private const val FLOW_SOON_MS = 1_500L
+        /** On the way only what is reached soon. */
+        const val FLOW_DRIVING = 30L
+        private val LONDON: java.time.ZoneId = java.time.ZoneId.of("Europe/London")
         /** So near to a place any road will do, as for a route: RoutePlanner.ISOLATED_M. */
-        const val WIDE_M = 400
-        const val LOOK_MS = 4_000L
-        val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)
-        const val CACHE_BYTES = 128L shl 20
+        private const val WIDE_M = 400
+        private const val LOOK_MS = 4_000L
+        private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)
+        private const val CACHE_BYTES = 128L shl 20
     }
 }

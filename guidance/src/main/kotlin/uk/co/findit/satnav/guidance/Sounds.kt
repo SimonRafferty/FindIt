@@ -11,7 +11,10 @@ enum class SoundMode { CHIMES_AND_VOICE, CHIMES, VOICE, SILENT;
  * When the chimes sound before one junction: single at 200 m, double at 100 m. Above 50 mph both are
  * farther out, for the same warning time; fixed once the first has sounded, so braking doesn't move the second.
  */
-class ChimePoints {
+class ChimePoints(
+    /** Nearer than for a motor vehicle: see [GuidanceRoute.nearness]. */
+    private val nearness: Double = 1.0,
+) {
     enum class Due { SINGLE, DOUBLE }
 
     private var scale: Double? = null
@@ -20,8 +23,8 @@ class ChimePoints {
     /** False until the junction has been farther away than the point: nothing sounds late. */
     private var started = false
 
-    fun singleM(speedMps: Double) = 200 * (scale ?: scaleAt(speedMps))
-    fun doubleM(speedMps: Double) = 100 * (scale ?: scaleAt(speedMps))
+    fun singleM(speedMps: Double) = 200 * nearness * (scale ?: scaleAt(speedMps))
+    fun doubleM(speedMps: Double) = 100 * nearness * (scale ?: scaleAt(speedMps))
 
     fun update(distanceM: Double, speedMps: Double): Due? {
         if (!started) {

@@ -624,6 +624,21 @@ class TrailsModel(
         }
     }
 
+    /** How much of what another device offers is new here, in words; null: nothing. */
+    suspend fun newIn(name: String, bytes: ByteArray): String? {
+        val (lanes, tours) = use { it.news(bytes, name, now().utcMs) }
+        fun n(count: Int, one: String) = if (count == 0) null else "$count new $one${if (count == 1) "" else "s"}"
+        return listOfNotNull(n(lanes, "lane"), n(tours, "tour")).joinToString(", ").ifEmpty { null }
+    }
+
+    /** Lanes from another device, which the user has agreed to. Gives what came of it; throws if they can't be read or saved. */
+    suspend fun takeShared(name: String, bytes: ByteArray): String {
+        val done = use { t -> t.import(bytes, name, now().utcMs).also { publish(t) } }
+        withContext(Dispatchers.Main) { imported = "$name: ${done.summary}" to done }
+        scope.launch { for (trail in done.trails) fit(trail) }
+        return (listOf(done.summary) + done.problems).joinToString(". ")
+    }
+
     private fun failed(why: String) {
         imported = why to null
         tell(why)

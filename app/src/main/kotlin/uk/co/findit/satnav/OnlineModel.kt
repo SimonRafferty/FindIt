@@ -26,6 +26,7 @@ import uk.co.findit.satnav.core.Fuel
 import uk.co.findit.satnav.core.Listed
 import uk.co.findit.satnav.core.Official
 import uk.co.findit.satnav.core.Poi
+import uk.co.findit.satnav.online.FlowSpeeds
 import uk.co.findit.satnav.online.FuelPrices
 import uk.co.findit.satnav.online.FuelStation
 import uk.co.findit.satnav.online.StationText
@@ -41,7 +42,8 @@ import uk.co.findit.satnav.online.put
 
 /**
  * Closures, incidents and fuel prices from the internet, when there is a connection. Nothing in the app
- * ever waits for it. No request holds a place, a route or anything about the device or its user.
+ * waits for it, but for measured traffic: a route waits a few seconds for that, when the user has a TomTom key.
+ * No request holds a route or anything about the device or its user. Only TomTom is asked about places: squares of the map about 6 km across.
  * Main thread only, except [traffic].
  */
 class OnlineModel(
@@ -84,6 +86,9 @@ class OnlineModel(
         private set
     /** What is already on the device; null until it has been read, or when it is all switched off. */
     val traffic: LiveTraffic? get() = online?.traffic?.takeIf { t -> t.feeds.any { it.id !in t.off } }
+
+    /** Measured traffic, when it can be asked for: a key, switched on, and a connection. For the routing thread. */
+    fun flow(): FlowSpeeds? = online?.flow?.takeIf { TOMTOM !in settings().trafficOff && it.ready && metered() != null }
 
     private var trafficJob: Job? = null
     private var fuelJob: Job? = null
@@ -211,6 +216,9 @@ class OnlineModel(
                 o.traffic.feeds.map { f ->
                     val keys = listOfNotNull(f.key?.let { key(it, "Your key") })
                     Source(f.id, f.title, f.id !in s.trafficOff, keys, HIGHWAYS_REGISTER.takeIf { keys.isNotEmpty() }, words(o.traffic.status(f), keys, o.traffic.onlyPart(f)), f.credit)
+                } + listOf(key(KeyName.TOMTOM, "Your key")).let { keys ->
+                    val count = "\n${"%,d".format(Locale.UK, o.flow.asked(utcNow()))} of ${"%,d".format(Locale.UK, FlowSpeeds.MOST)} requests used this month on this device"
+                    Source(TOMTOM, "Traffic speeds (TomTom)", TOMTOM !in s.trafficOff, keys, FlowSpeeds.REGISTER, words(o.flow.status, keys) + if (keys.all { it.saved }) count else "", FlowSpeeds.CREDIT)
                 } + listOf(key(KeyName.FUEL_FINDER_ID, "Your client id"), key(KeyName.FUEL_FINDER_SECRET, "Your client secret")).let { keys ->
                     Source(FUEL, "Fuel prices (Fuel Finder)", s.fuelPrices, keys, FuelPrices.REGISTER, words(o.fuel.status, keys), FuelPrices.CREDIT)
                 }
@@ -268,7 +276,11 @@ class OnlineModel(
     }
 
     private fun keyChanged(o: Online, name: KeyName) =
-        if (name == KeyName.NATIONAL_HIGHWAYS) o.traffic.feeds.filter { it.key == name }.forEach { o.traffic.newKey(it) } else o.fuel.newKey()
+        when (name) {
+            KeyName.NATIONAL_HIGHWAYS -> o.traffic.feeds.filter { it.key == name }.forEach { o.traffic.newKey(it) }
+            KeyName.TOMTOM -> o.flow.newKey()
+            else -> o.fuel.newKey()
+        }
 
     private fun change(o: Online, name: KeyName, key: Secret?, done: (String?) -> Unit) {
         scope.launch {
@@ -293,7 +305,7 @@ class OnlineModel(
         val o = online ?: return done("Not ready yet: try again in a moment.")
         scope.launch {
             val wrong = withContext(Dispatchers.IO) {
-                if (id == FUEL) o.fuel.test(utcNow()) else o.traffic.feeds.firstOrNull { it.id == id }?.let { o.traffic.test(it, utcNow()) }
+                if (id == FUEL) o.fuel.test(utcNow()) else if (id == TOMTOM) o.flow.test(utcNow()) else o.traffic.feeds.firstOrNull { it.id == id }?.let { o.traffic.test(it, utcNow()) }
             }
             if (id != FUEL && wrong == null) changed()
             show()
@@ -303,6 +315,7 @@ class OnlineModel(
 
     companion object {
         const val FUEL = "fuel"
+        const val TOMTOM = "tomtom"
         const val HIGHWAYS_REGISTER = "https://developer.data.nationalhighways.co.uk"
         private const val LOOK_MS = 15_000L
         /** For the news to be seen in this round; whatever takes longer is found in the next. */

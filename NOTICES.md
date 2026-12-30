@@ -6,7 +6,7 @@
 | [MapLibre Native](https://github.com/maplibre/maplibre-native): the map | BSD 2-Clause |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8: voices and speech recognition | Apache 2.0 |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng), inside sherpa-onnx: from text to sounds | GPL 3.0 or later |
-| [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 1.0: the voices Lily and Daniel | Apache 2.0 |
+| [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 1.0: the voices Alice, Emma, Isabella, Lily, Daniel, Fable, George and Lewis. The model's weights are stored in 8 bits, with these eight of its speakers | Apache 2.0 |
 | [Piper](https://huggingface.co/rhasspy/piper-voices) voice "Cori", trained on recordings by Cori Samuel for LibriVox, from the Hi-Fi Multi-Speaker English TTS Dataset (NVIDIA, OpenSLR 109). FindIt holds sentences spoken by it | dataset: CC BY 4.0 |
 | Wake word and speech model: [Zipformer keyword-spotting model](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html) of the sherpa-onnx project | none stated by its makers |
 | [Overpass](https://github.com/RedHatOfficial/Overpass) font | SIL OFL 1.1 |

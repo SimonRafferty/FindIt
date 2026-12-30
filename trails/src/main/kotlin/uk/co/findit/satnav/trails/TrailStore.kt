@@ -202,6 +202,15 @@ class TrailStore(root: File) {
         return ImportResult(added, markers, tours, from.trails.size - added.size, from.problems)
     }
 
+    /** How many trails and tours [add] would add. */
+    fun news(from: FileContents): Pair<Int, Int> {
+        val here = trails.map { h -> h to h.segments.map { s -> s.map { it.at } } }
+        val same = from.trails.associate { t -> t.id to t.segments.map { s -> s.map { it.at } }.let { line -> here.firstOrNull { Shapes.same(it.second, line) }?.first } }
+        val had = tours.map { t -> t.name to t.items.map { (it as? TourItem.Lane)?.ref?.id ?: it } }.toSet()
+        val fresh = from.tours.count { t -> (t.name to t.items.map { i -> (i as? TourItem.Lane)?.ref?.let { r -> same[r.id]?.id ?: r.id } ?: i }) !in had }
+        return same.values.count { it == null } to fresh
+    }
+
     /** Do they run in opposite directions, as each is to be driven? */
     private fun opposite(a: MyTrail, b: MyTrail): Boolean {
         val p = a.lines().flatten()

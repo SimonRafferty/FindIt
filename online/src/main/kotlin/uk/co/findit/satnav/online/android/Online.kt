@@ -20,6 +20,7 @@ import uk.co.findit.satnav.core.DataInstaller
 import uk.co.findit.satnav.online.ClosureUpdates
 import uk.co.findit.satnav.online.DataUpdates
 import uk.co.findit.satnav.online.Feed
+import uk.co.findit.satnav.online.FlowSpeeds
 import uk.co.findit.satnav.online.FuelPrices
 import uk.co.findit.satnav.online.GithubRanges
 import uk.co.findit.satnav.online.HttpsFetcher
@@ -104,6 +105,8 @@ class Online(context: Context, installer: DataInstaller, downloads: DataInstalle
 
     val keys: KeyVault = AndroidKeyVault(context)
     val traffic = LiveTraffic(File(folder, "traffic"), http, keys, schedule, threads, listOf(NationalHighways(), TrafficWales(), TfL()) + extraFeeds)
+    /** On threads of its own: a route being planned waits for it. */
+    val flow = FlowSpeeds(File(folder, "tomtom-count.json"), http, keys, schedule, Executors.newFixedThreadPool(6) { Thread(it, "flow").apply { isDaemon = true } })
     val fuel = FuelPrices(File(folder, "fuel"), http, keys, schedule)
     // These two ask nothing of anyone until they are told to. The app uses [data] only: it brings the closures too.
     val closures = ClosureUpdates(installer, File(folder, "closures"), http, schedule)

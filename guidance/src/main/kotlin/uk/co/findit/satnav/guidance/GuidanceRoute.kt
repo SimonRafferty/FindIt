@@ -6,6 +6,7 @@ import uk.co.findit.satnav.core.Geo
 import uk.co.findit.satnav.core.LatLon
 import uk.co.findit.satnav.core.Manoeuvre
 import uk.co.findit.satnav.core.Route
+import uk.co.findit.satnav.core.Span
 
 enum class TurnKind {
     LEFT, RIGHT, SLIGHT_LEFT, SLIGHT_RIGHT, SHARP_LEFT, SHARP_RIGHT, U_TURN,
@@ -76,7 +77,14 @@ class GuidanceRoute(
     val firstStop: Int = 0,
     val cruiseMph: Double = 55.9,
     val endText: String? = null,
+    /** See BaseType.nearness: below 1 on a bicycle or on foot. */
+    val nearness: Double = 1.0,
 ) {
+    /** Nobody has to be told where to turn round, or led on forwards: a bicycle or a walker just turns. */
+    val turnsAnywhere: Boolean get() = nearness < 1
+    /** From this speed on, m/s, the direction of travel can be believed. */
+    val surelyMps: Double get() = if (nearness < 0.5) 0.8 else 2.0
+
     val points: List<LatLon> = route.points
     /** Metres and predicted seconds from the start at each point. */
     val metres = DoubleArray(points.size)
@@ -113,6 +121,18 @@ class GuidanceRoute(
         for (lane in lanes) if (lane.leg + 1 < legEnds.size && lane.leg + 1 !in laneLegs) offLane(lane)?.let { found.add(it) }
         steps = found.filter { !silent(it) }.sortedBy { it.atM }
     }
+
+    /** Where the speed was measured just now, in metres from the start. */
+    private val measured: List<Span> = route.legs.flatMapIndexed { n, leg ->
+        val from = if (n == 0) 0.0 else legEnds[n - 1]
+        leg.measured.map { Span(from + it.fromM, from + it.toM, it.queue) }
+    }
+
+    /** The queues worth showing: not the few metres before every traffic light. */
+    fun queues(): List<Span> = measured.filter { it.queue && it.toM - it.fromM >= 200 }
+
+    fun measuredPart(fromM: Double, toM: Double): Double =
+        if (toM <= fromM) 0.0 else (measured.sumOf { maxOf(0.0, minOf(toM, it.toM) - maxOf(fromM, it.fromM)) } / (toM - fromM)).coerceIn(0.0, 1.0)
 
     fun laneAt(m: Double): LaneStretch? = lanes.firstOrNull { m >= it.fromM && m < it.toM }
 

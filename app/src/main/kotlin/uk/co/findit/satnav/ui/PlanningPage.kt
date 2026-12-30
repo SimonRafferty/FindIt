@@ -196,7 +196,7 @@ private fun TripPart(model: FindItViewModel, room: Int, changed: Boolean) {
         else -> null
     }
     val stopsShort = route?.stopsShort.orEmpty()
-    val listed = route?.listed.orEmpty()
+    val listed = listOfNotNull(route?.trafficText()) + route?.listed.orEmpty()
     if (title == null && stopsShort.isEmpty() && listed.isEmpty()) return
     Column(Modifier.fillMaxWidth().clip(ROUND).background(palette.plan.way).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         title?.let {

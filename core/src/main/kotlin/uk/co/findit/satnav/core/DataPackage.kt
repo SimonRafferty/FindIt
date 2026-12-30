@@ -395,6 +395,24 @@ class DataInstaller(private val root: File, stagingName: String = "staging") {
         }
     }
 
+    /**
+     * Takes a part out of use before its replacement has come, for want of room: the only case in which there is none for a while.
+     * Its files go once [letGo] has made the app close them.
+     */
+    fun release(part: DataPart, letGo: () -> Unit) {
+        val old = installed()[part] ?: return
+        point(mapOf(part to null))
+        letGo()
+        old.folder.deleteRecursively()
+    }
+
+    fun sizeInstalled(part: DataPart): Long = installed()[part]?.let { sizeOf(it.folder) } ?: 0
+
+    /** Deletes whatever has been fetched of these, in whichever version. */
+    fun discard(parts: Set<DataPart>) {
+        staging.listFiles()?.filter { f -> parts.any { f.name.startsWith("${it.key}-") } }?.forEach { it.deleteRecursively() }
+    }
+
     /** New files can't be opened after all: what was there before is in use again (null: nothing was). Before [removeOld]. */
     fun putBack(old: Map<DataPart, InstalledPart?>) = point(old)
 

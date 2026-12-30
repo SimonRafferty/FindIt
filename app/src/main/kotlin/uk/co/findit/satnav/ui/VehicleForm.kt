@@ -96,13 +96,13 @@ fun VehicleForm(model: FindItViewModel) {
     }
 
     val back = HeaderAction("Back") { if (step > 1) model.formStep-- else model.back() }
-    val next = if (step < 3) {
+    val next = if (step < 3 && !draft.unpowered) {
         HeaderAction("Next", HeaderStyle.GO) { if (draft.problems().any { it.field.page == step }) ask(step) else model.formStep++ }
     } else {
         HeaderAction("Save", HeaderStyle.GO) { save() }
     }
     val title = when (step) {
-        1 -> (if (existing == null) "Your vehicle" else "Edit vehicle") + " · 1 of 3"
+        1 -> (if (existing == null) "Your vehicle" else "Edit vehicle") + if (draft.unpowered) "" else " · 1 of 3"
         2 -> "Size and weight · 2 of 3"
         else -> "Fuel and emissions · 3 of 3"
     }
@@ -146,6 +146,8 @@ fun VehicleForm(model: FindItViewModel) {
     }
 }
 
+internal val QUIET_OR_DIRECT = listOf(true to "Quiet routes", false to "Direct routes")
+
 private val Missing = Color(0xFFD3121B)
 
 /** What is still missing on this page. [tries]: goes up each time that is pointed out. */
@@ -182,15 +184,17 @@ private fun TypeStep(model: FindItViewModel, draft: VehicleDraft, wrong: Wrong, 
             Choices {
                 val choice = if (draft.towing) null else draft.baseType
                 BigButton("Car", selected = choice == BaseType.CAR) {
-                    model.draft = draft.copy(towing = false, baseType = BaseType.CAR)
+                    model.draft = draft.copy(towing = false).typed(BaseType.CAR)
                 }
                 BigButton("Commercial", selected = choice == BaseType.COMMERCIAL, note = "goods up to 3.5 t") {
-                    model.draft = draft.copy(towing = false, baseType = BaseType.COMMERCIAL)
+                    model.draft = draft.copy(towing = false).typed(BaseType.COMMERCIAL)
                 }
                 BigButton("HGV", selected = choice == BaseType.HGV, note = "over 3.5 t") {
-                    model.draft = draft.copy(towing = false, baseType = BaseType.HGV)
+                    model.draft = draft.copy(towing = false).typed(BaseType.HGV)
                 }
-                BigButton("Towing a trailer", selected = draft.towing) { model.draft = draft.copy(towing = true) }
+                BigButton("Towing a trailer", selected = draft.towing) { model.draft = (if (draft.unpowered) draft.typed(BaseType.CAR) else draft).copy(towing = true) }
+                BigButton("Bicycle", selected = choice == BaseType.BICYCLE) { model.draft = draft.typed(BaseType.BICYCLE) }
+                BigButton("Walking", selected = choice == BaseType.WALKING) { model.draft = draft.typed(BaseType.WALKING) }
             }
             if (draft.towing) {
                 Heading("What is towing it?")
@@ -199,6 +203,16 @@ private fun TypeStep(model: FindItViewModel, draft: VehicleDraft, wrong: Wrong, 
                     draft.baseType,
                 ) { model.draft = draft.copy(baseType = it) }
             }
+        }
+        if (draft.unpowered) {
+            val cycling = draft.baseType == BaseType.BICYCLE
+            if (cycling) {
+                Heading("Routes")
+                PickOne(QUIET_OR_DIRECT, draft.quiet) { model.draft = draft.copy(quiet = it) }
+            }
+            Heading("Usual speed (for arrival times)")
+            PickOne((if (cycling) 8..20 step 2 else 2..4).map { it.toString() to "$it mph" }, draft.cruiseMph) { model.draft = draft.copy(cruiseMph = it) }
+            Note("Closures, limits, charging zones and traffic aren't looked at ${if (cycling) "for a bicycle" else "on foot"}.")
         }
         if (onDelete != null) {
             Box(Modifier.padding(top = 16.dp)) { BigButton("Delete this vehicle", onClick = onDelete) }

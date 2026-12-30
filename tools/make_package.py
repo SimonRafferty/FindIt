@@ -119,10 +119,10 @@ def check_clips():
     if not listed.exists():
         sys.exit("run the tests FixedSpeechTest and LimitFiguresTest first: they write the list of sentences")
     wanted = {row.split("\t")[0] for row in listed.read_text(encoding="utf8").splitlines() if row}
-    for voice in ("lily", "daniel"):
+    for voice in ("alice", "emma", "isabella", "lily", "daniel", "fable", "george", "lewis"):
         have = {row.split("\t")[0] for row in (DATA / f"voice/clips/{voice}.tsv").read_text(encoding="utf8").splitlines()[1:]}
         if wanted - have:
-            sys.exit(f"{voice} has no clip of {len(wanted - have)} sentences, such as {sorted(wanted - have)[:3]}: run make_voice.py")
+            sys.exit(f"{voice} has no clip of {len(wanted - have)} sentences, such as {sorted(wanted - have)[:3]}: run make_voice.py and pack_voice.py")
 
 
 def check_closures(folder: Path):

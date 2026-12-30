@@ -23,14 +23,18 @@ import uk.co.findit.satnav.core.Vehicle
 /** A top-down car or van, with a small trailer behind when towing. */
 @Composable
 fun VehiclePicture(vehicle: Vehicle, modifier: Modifier) {
-    val van = vehicle.baseType != BaseType.CAR
+    val van = vehicle.baseType.goods
     Canvas(modifier) {
         // Drawn in a 64-wide box: the vehicle is 102 tall, plus 48 for the trailer.
         val height = if (vehicle.isTowing) 150f else 102f
         val s = minOf(size.width / 64f, size.height / height)
         translate((size.width - 64f * s) / 2, (size.height - height * s) / 2) {
             scale(s, s, Offset.Zero) {
-                body(van)
+                when (vehicle.baseType) {
+                    BaseType.BICYCLE -> bicycle()
+                    BaseType.WALKING -> walker()
+                    else -> body(van)
+                }
                 if (vehicle.isTowing) trailer()
             }
         }
@@ -64,6 +68,37 @@ private fun DrawScope.body(van: Boolean) {
     drawCircle(Color(0xFFFFF3B0), 4f, Offset(17f, 7f))
     drawCircle(Color(0xFFFFF3B0), 4f, Offset(47f, 7f))
     drawCircle(Tyre, 6f, Offset(32f, 95f))
+}
+
+private val Skin = Color(0xFFE0B08C)
+private val Coat = Color(0xFFD9541E)
+private val Edge = Stroke(3f)
+
+private fun DrawScope.shoulders(y: Float, half: Float) {
+    drawOval(Coat, Offset(32f - half, y - 9f), Size(half * 2, 18f))
+    drawOval(Tyre, Offset(32f - half, y - 9f), Size(half * 2, 18f), style = Edge)
+}
+
+/** From above: wheels and handlebar, and the rider with a helmet. */
+private fun DrawScope.bicycle() {
+    box(28.5f, 2f, 7f, 36f, 3.5f, Tyre)
+    box(28.5f, 62f, 7f, 36f, 3.5f, Tyre)
+    drawLine(Coat, Offset(32f, 26f), Offset(32f, 76f), 6f)
+    drawLine(Tyre, Offset(12f, 27f), Offset(52f, 27f), 6f)
+    for (side in listOf(-1f, 1f)) drawLine(Coat, Offset(32f + side * 15f, 50f), Offset(32f + side * 18f, 28f), 7f)
+    shoulders(53f, 19f)
+    drawOval(Color.White, Offset(23f, 38f), Size(18f, 24f))
+    drawOval(Tyre, Offset(23f, 38f), Size(18f, 24f), style = Edge)
+}
+
+/** From above, with an arrow in front: nobody's front can be told from above. */
+private fun DrawScope.walker() {
+    val arrow = PathParser().parsePathString("M32 4 L50 30 L32 22 L14 30 Z").toPath()
+    drawPath(arrow, Coat)
+    drawPath(arrow, Tyre, style = Edge)
+    shoulders(56f, 24f)
+    drawCircle(Skin, 12f, Offset(32f, 54f))
+    drawCircle(Tyre, 12f, Offset(32f, 54f), style = Edge)
 }
 
 private fun DrawScope.trailer() {

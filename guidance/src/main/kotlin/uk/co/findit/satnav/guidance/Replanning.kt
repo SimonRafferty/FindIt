@@ -22,6 +22,8 @@ data class Attempt(
     val headingDeg: Double?,
     val exclusions: List<Requests.Exclusion>,
     val mayTurnRound: Boolean,
+    /** A longer journey than this isn't taken before the next attempt has been looked at. */
+    val mostS: Double? = null,
 )
 
 /** A plan the app must ask the planner for, from [from] to the trip's stops from [firstStop] on. Answer with [Guidance.planned]. */
@@ -40,15 +42,23 @@ class ReplanRequest(
      * route"; it may be slow, so call this on the routing thread.
      */
     fun choose(plan: (Attempt) -> Route?): Choice? {
+        var long: Choice? = null
         for (a in attempts) {
             val route = plan(a) ?: continue
             val turns = turnsRound(route, attempts.first().headingDeg ?: facingDeg)
-            if (!turns || a.mayTurnRound) return Choice(route, turns)
+            if (turns && !a.mayTurnRound) continue
+            val choice = Choice(route, turns)
+            if (long != null) return if (!turns && route.seconds < long.route.seconds - FAR_ROUND_S) choice else long
+            if (a.mostS == null || route.seconds <= a.mostS) return choice
+            long = choice
         }
-        return null
+        return long
     }
 
     companion object {
+        /** The way round what the driver has left may cost so much more than going back to it. */
+        const val FAR_ROUND_S = 900.0
+
         /** Does it begin backwards, or double back on itself before the first stop? */
         fun turnsRound(route: Route, headingDeg: Double?): Boolean {
             val leg = route.legs.first()
@@ -190,9 +200,13 @@ class RoadProblem(
  * new trip is planned or the destination is reached (plan §6a, "Keep the decision").
  */
 internal class Decisions {
-    private val all = ArrayList<List<Requests.Exclusion>>()
+    /** [near]: about the junction itself. [onward]: the old road from there to its next junction, [line]. */
+    private class Left(val near: List<Requests.Exclusion>, val onward: List<Requests.Exclusion>, val line: List<LatLon>, val turnedBack: Boolean)
 
-    val everything: List<Requests.Exclusion> get() = all.flatten()
+    private val all = ArrayList<Left>()
+    private var onIt = 0
+
+    val everything: List<Requests.Exclusion> get() = all.flatMap { it.near + it.onward }
 
     fun clear() = all.clear()
 
@@ -200,8 +214,11 @@ internal class Decisions {
      * @param junctionM where on [route] the vehicle left it
      * @param trail where it has been since, oldest first
      * @param turnedBack it turned round on the road itself: then only the way it was going is shut
+     * @param stopM where the next stop is: the road to it stays open
+     * @param detour there is probably something in the way that isn't known here: the whole road as far as its next junction is
+     * shut, not only its beginning (the owner's wish)
      */
-    fun left(route: GuidanceRoute, junctionM: Double, trail: List<LatLon>, turnedBack: Boolean) {
+    fun left(route: GuidanceRoute, junctionM: Double, trail: List<LatLon>, turnedBack: Boolean, stopM: Double = route.lengthM, detour: Boolean = true) {
         val out = ArrayList<Requests.Exclusion>()
         for (d in OLD_ROUTE_M) {
             val m = junctionM + d
@@ -218,15 +235,55 @@ internal class Decisions {
                 if (Flat.metres(a, b) > 2) out.add(Requests.Exclusion(Flat.along(a, b, 0.5), Geo.bearingDegrees(b, a).toInt() % 360))
             }
         }
-        all.add(out)
+        val fromM = junctionM + OLD_ROUTE_M.last()
+        val toM = if (detour) minOf(nextJunctionM(route, junctionM), stopM - STOP_OPEN_M) else 0.0
+        val line = if (toM > fromM + 20) route.between(fromM, toM) else emptyList()
+        // Each piece of road between two side roads, or the way back onto it would be the next one.
+        val middles = when {
+            line.isEmpty() -> emptyList()
+            route.roads.isEmpty() -> generateSequence(fromM + 50) { it + 100 }.takeWhile { it < toM }.toList()
+            else -> route.roads.filter { it.toM > fromM && it.fromM < toM - 5 && (it.fromM + it.toM) / 2 > fromM && it.toM - it.fromM > 4 }
+                .sortedByDescending { it.toM - it.fromM }.take(MOST_PIECES).map { (it.fromM + it.toM) / 2 }.filter { it < stopM - 50 }
+        }
+        all.add(Left(out, middles.map { Requests.Exclusion(route.pointAt(it), if (turnedBack) route.headingAt(it).toInt() % 360 else null) }, line, turnedBack))
         if (all.size > MOST) all.removeAt(0)
+        onIt = 0
     }
 
-    /** Forwards with every decision kept; then, for a dead end only, turning round, first keeping the earlier decisions. */
-    fun attempts(headingDeg: Double?, always: List<Requests.Exclusion>): List<Attempt> = buildList {
-        if (headingDeg != null) add(Attempt(headingDeg, all.flatten() + always, false))
-        else add(Attempt(null, all.flatten() + always, true))
-        if (all.size > 1) add(Attempt(null, all.dropLast(1).flatten() + always, true))
+    /** Where the route next turns, or crosses a big road, but not so near that it is no detour, nor so far that it is one too many. */
+    private fun nextJunctionM(route: GuidanceRoute, junctionM: Double): Double {
+        val here = route.roads.firstOrNull { it.toM > junctionM + 30 }
+        val most = when {
+            // Its next exit isn't known here: only not straight back on by the next slip road.
+            here?.roadClass == "motorway" -> 1500.0
+            (here?.density ?: 0) >= TOWN -> 1000.0
+            else -> 3000.0
+        }
+        return route.steps.firstOrNull { it.atM > junctionM + 250 }?.atM?.coerceAtMost(junctionM + most) ?: (junctionM + most)
+    }
+
+    /** At each position: whoever drives on the road that was thought to be shut after all has a way through, and shuts it no longer. */
+    fun at(p: LatLon, headingDeg: Double?) {
+        val on = if (headingDeg == null) null else all.firstOrNull { l ->
+            l.line.size > 1 && Flat.project(p, l.line).let { it.offM < 12 && Flat.angle(it.headingDeg.toDouble(), headingDeg).let { a -> a < 30 || (!l.turnedBack && a > 150) } }
+        }
+        onIt = if (on == null) 0 else onIt + 1
+        if (on != null && onIt >= 5) {
+            all.remove(on)
+            onIt = 0
+        }
+    }
+
+    /**
+     * Forwards with the old road shut to its next junction; if there is no such way, or only one far longer than [mostS], back to it
+     * farther on. Then, for a dead end only, turning round, first keeping the earlier decisions.
+     */
+    fun attempts(headingDeg: Double?, always: List<Requests.Exclusion>, mostS: Double? = null): List<Attempt> = buildList {
+        val near = all.map { it.near }
+        if (all.any { it.onward.isNotEmpty() }) add(Attempt(headingDeg, everything + always, headingDeg == null, mostS))
+        if (headingDeg != null) add(Attempt(headingDeg, near.flatten() + always, false))
+        else add(Attempt(null, near.flatten() + always, true))
+        if (all.size > 1) add(Attempt(null, near.dropLast(1).flatten() + always, true))
         add(Attempt(null, always, true))
     }
 
@@ -234,6 +291,10 @@ internal class Decisions {
         /** Metres before and after the junction at which the old route is shut. Rejoining it farther on is fine. */
         val OLD_ROUTE_M = listOf(-1000.0, -700.0, -400.0, -200.0, -80.0, -30.0, 25.0, 60.0)
         const val MOST = 10
+        const val MOST_PIECES = 60
+        /** The last of the road to a stop is never shut: there may be no other. */
+        const val STOP_OPEN_M = 300.0
+        const val TOWN = 8
     }
 }
 

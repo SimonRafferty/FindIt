@@ -116,14 +116,14 @@ class PoiDatabase(private val db: SQLiteConnection) : AutoCloseable {
     }
 
     /**
-     * Every car park (roadside spaces are not offered) within [ParkNearby.WITHIN_M] of [place] that suits the vehicle, nearest to the
+     * Every car park and marked roadside space within [ParkNearby.WITHIN_M] of [place] that suits the vehicle, nearest to the
      * place first. The Parking button's rules, with customers' car parks included: a place's own
      * car park is often one.
      */
     fun parkingNear(place: LatLon, vehicle: Vehicle, local: LocalDateTime?): List<Found> {
         val time = trustedTime(local)
         return candidates(Search(place, Category.PARKING, vehicle, local), 0.0, ParkNearby.WITHIN_M).mapNotNull { (id, distance) ->
-            load(id)?.takeIf { !it.roadside && PoiRules.suits(it, Category.PARKING, vehicle, time) }?.let { Found(it, distance) }
+            load(id)?.takeIf { PoiRules.suits(it, Category.PARKING, vehicle, time) }?.let { Found(it, distance) }
         }
     }
 

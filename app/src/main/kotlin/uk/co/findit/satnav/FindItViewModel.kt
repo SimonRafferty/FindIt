@@ -59,7 +59,7 @@ import uk.co.findit.satnav.trails.ReceivedFile
 import uk.co.findit.satnav.trails.ReceivedKind
 import uk.co.findit.satnav.ui.MapSigns
 
-enum class Screen { MAIN, CHOOSER, SETTINGS, VEHICLE_FORM, PLANNING, FAVOURITES, TRAILS, TOUR, COPY, RECEIVED, NEARBY }
+enum class Screen { MAIN, CHOOSER, SETTINGS, VEHICLE_FORM, PLANNING, FAVOURITES, TRAILS, TOUR, COPY, RECEIVED, NEARBY, DOWNLOAD }
 
 /** The sections of Settings, in their order there. */
 enum class SettingsSection(val title: String) {
@@ -83,7 +83,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     private val data = MapData(app)
     private val pois = PoiRepository(app, data)
     private val search = SearchRepository(data)
-    private val router: Router = Router(data, app.filesDir, { localNow().toLocalDate() }, { online.traffic }, { Instant.ofEpochMilli(nowUtcMillis()) },
+    private val router: Router = Router(data, app.filesDir, { localNow().toLocalDate() }, { online.traffic }, { Instant.ofEpochMilli(nowUtcMillis()) }, { online.flow() },
         { viewModelScope.launch { trip.trafficNews() } }, { _, view -> viewModelScope.launch { trip.sawAhead(view) } },
     )
     private val motionTracker = MotionTracker()
@@ -230,11 +230,18 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
 
     val trails = TrailsModel(app, viewModelScope, data, search, router, { TrailsModel.Now(fix?.position ?: store.lastPosition, vehicle, localNow(), nowUtcMillis(), settings) }, ::tell, { openNearby(it) })
 
-    val trip = TripModel(viewModelScope, store, router, search, pois, guide, trails) {
+    val trip = TripModel(viewModelScope, store, router, search, pois, guide, trails, ::askDriver) {
         TripModel.Now(fix, heading, motion, vehicle, localNow(), nowUtcMillis(), settings.route, ::tell, ::dropTrailer, clockNote)
     }
+    /** Aloud when it can listen for the answer; otherwise the buttons on the map are the answer. Out of sight there is no way to give one. */
+    private fun askDriver(question: String, answered: (Boolean?) -> Unit): Boolean {
+        if (!visible) return false
+        if (settings.muted || !talk.offer(question, answered)) guide.say(question)
+        return true
+    }
+
     /** Hands-free speech. */
-    val talk = TalkModel(app, viewModelScope, guide, object : TalkModel.App {
+    val talk: TalkModel = TalkModel(app, viewModelScope, guide, object : TalkModel.App {
         override val hasRoute get() = trip.active != null
         override val busy get() = screen != Screen.MAIN || trip.working != null || planning.ask != null || importing
         override suspend fun words() = search.spokenWords()
@@ -299,22 +306,30 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     /** Other FindIts on the same Wi-Fi. */
     val nearby by lazy {
         NearbyModel(app, viewModelScope, data, online, planning, ::nowUtcMillis, object : NearbyModel.Receiver {
-            override fun mapsBlocked() = if (importing || updates.swapping) "FindIt is busy with other map data. Wait for it, or stop it first." else null
-            override fun maps(from: uk.co.findit.satnav.nearby.Session) = receiveMaps(from)
-            override fun lanes(name: String, bytes: ByteArray) {
-                val file = File(app.cacheDir, "nearby-${UUID.randomUUID()}")
-                viewModelScope.launch {
-                    if (runCatching { withContext(Dispatchers.IO) { file.writeBytes(bytes) } }.isFailure) return@launch tell("The lanes couldn't be saved: is there room on this device?")
-                    trails.receive(listOf(Uri.fromFile(file)), !canChange, maps = {}, copy = {}, called = name) { file.delete() }
-                }
+            override fun mapsBlocked() = if (importing || updates.busy) "FindIt is busy with other map data. Wait for it, or stop it first." else null
+            override fun run(work: suspend CoroutineScope.() -> Unit): Job {
+                importState = null
+                return viewModelScope.launch {
+                    try {
+                        work()
+                    } finally {
+                        // The route was checked against roads or closures that have gone.
+                        if (roadsChanged) trip.replan()
+                        roadsChanged = false
+                        installedParts = data.installed
+                        refreshData()
+                    }
+                }.also { importJob = it }
             }
-            override fun copy(file: ByteArray, code: String) {
-                if (!canChange) return tell("Stop to take over keys and favourites, then have them sent again")
-                copy.begin(file, code)
-                screen = Screen.COPY
-            }
+            override fun mayRelease() = !roadsNeeded
+            override fun switched(part: DataPart) = runBlocking { reopened(part) }
+            override suspend fun newLanes(name: String, bytes: ByteArray) = trails.newIn(name, bytes)
+            override suspend fun lanes(name: String, bytes: ByteArray) = trails.takeShared(name, bytes)
+            override fun today() = localNow().toLocalDate()
         })
     }
+    /** For other threads: a route is running, being worked out or planned, so the map data can't go. */
+    @Volatile private var roadsNeeded = false
     /** Another page covers the map, which goes on but isn't drawn. */
     val mapHidden: Boolean get() = screen != Screen.MAIN
     /** The section of Settings that is open. Null: none chosen, so an upright screen shows only the list. */
@@ -336,6 +351,12 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { snapshotFlow { screen in NEARBY_SCREENS }.collect { if (!it && screen != Screen.NEARBY) closeNearby() } }
         guide.pace = trails.pace
         applyGuidance()
+        // Something was being received when FindIt, or the head unit, was turned off.
+        // Later: not all of this object is there yet.
+        if (NearbyModel.isUnfinished(app)) viewModelScope.launch(Dispatchers.Main) {
+            nearbyUsed = true
+            nearby.resume()
+        }
         updateDaylight()
         tidyDropped()
     }
@@ -596,7 +617,8 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         if (filterBar && now - lastTouch > BAR_TIMEOUT_MS) filterBar = false
         trip.tick(now)
         online.tick(now, visible, trip.active != null, vehicle?.fuel)
-        updates.tick(now, idle = trip.active == null && trip.working == null && !importing && screen != Screen.PLANNING)
+        roadsNeeded = trip.active != null || trip.working != null || screen == Screen.PLANNING
+        updates.tick(now, idle = !roadsNeeded && !importing)
         trails.tick(now, canChange, visible) {
             if (motion == MotionState.STOPPED && screen == Screen.MAIN) {
                 behind = Screen.MAIN
@@ -611,6 +633,8 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
             repick()
         }
     }
+
+    val fingers = MapFingers()
 
     fun touched() {
         if (guide.atJunction) touchedHere = true
@@ -867,38 +891,18 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         if (nearbyUsed && nearby.open) nearby.end()
     }
 
-    /** Map data straight from another device: into the installer, with no copy in between. The user has agreed to it already. */
-    private fun receiveMaps(s: uk.co.findit.satnav.nearby.Session) {
-        // Asked before the yes already, but lanes and keys came first, and that can have taken a while.
-        nearby.mapsBlocked()?.let {
-            s.finish(false, "${nearby.name} is busy with other map data")
-            return tell(it)
-        }
-        store.importFrom = null
-        importState = ImportState.Looking()
-        importJob = viewModelScope.launch {
-            data.reading = java.io.Closeable { s.close() }
-            importState = try {
-                val plan = withContext(Dispatchers.IO) { data.examine(s.maps(), moving = false, today = localNow().toLocalDate()) }
-                when {
-                    plan.parts.isEmpty() -> ImportState.Finished("This device has all of that already, or newer", true).also { s.finish(true, "${nearby.name} has all of that already, or newer") }
-                    plan.free < plan.needed -> {
-                        val more = uk.co.findit.satnav.ui.size(plan.needed - plan.free)
-                        ImportState.Finished("Not enough room: free $more more, then have it sent again.", false).also { s.finish(false, "${nearby.name} hasn't enough room: it needs $more more") }
-                    }
-                    else -> ImportState.Ready(plan)
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                s.finish(false, "${nearby.name} couldn't take it in")
-                ImportState.Finished("Can't import: ${e.message}", false)
-            }
-        }
-        viewModelScope.launch {
-            importJob?.join()
-            if (importState is ImportState.Ready) startImport(s)
-        }
+    /** Not on a page that nobody has opened yet: [nearby] is made when it is first needed. */
+    val nearbyGoing: Boolean get() = nearbyUsed && (nearby.receiving || nearby.unfinished != null)
+
+    /** What there is on the internet, to choose from. */
+    fun openDownload() {
+        if (!canChange) return tell("Stop to download map data")
+        downloadFrom = if (screen == Screen.SETTINGS) Screen.SETTINGS else Screen.MAIN
+        updates.look()
+        screen = Screen.DOWNLOAD
     }
+
+    private var downloadFrom = Screen.SETTINGS
 
     private fun lookAtFolder(folder: File) {
         screen = Screen.SETTINGS
@@ -1120,11 +1124,11 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (screen == Screen.PLANNING || screen == Screen.FAVOURITES && (planning.ask != null || planning.seeking)) return planning.back()
         if (screen == Screen.VEHICLE_FORM) heldDraft = null // given up on purpose
-        if ((screen == Screen.SETTINGS || screen == Screen.NEARBY) && importState is ImportState.Finished) closeImport()
+        if (screen == Screen.SETTINGS && importState is ImportState.Finished) closeImport()
         screen = when {
             screen == Screen.VEHICLE_FORM -> Screen.CHOOSER
             screen == Screen.TOUR -> Screen.TRAILS
-            screen == Screen.COPY && nearbyUsed && nearby.open -> Screen.NEARBY
+            screen == Screen.DOWNLOAD -> downloadFrom
             screen == Screen.COPY || screen == Screen.NEARBY -> Screen.SETTINGS.also { section = SettingsSection.SHARE }
             screen == Screen.FAVOURITES -> Screen.SETTINGS
             screen == Screen.RECEIVED -> receivedFrom
@@ -1176,6 +1180,16 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Quiet or direct ways for the bicycle in use. */
+    fun cycleQuietly(on: Boolean) {
+        val v = vehicle?.takeIf { it.baseType == uk.co.findit.satnav.core.BaseType.BICYCLE && it.quiet != on } ?: return
+        vehicles = vehicles.map { if (it.id == v.id) v.copy(quiet = on) else it }
+        store.saveVehicles(vehicles)
+        heldDraft = null
+        restartList()
+        trip.replan()
+    }
+
     private fun hitch() {
         unhitched = null
         store.unhitched = null
@@ -1208,7 +1222,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         heldDraft = null
         if (wasCurrent) {
             // Ask which to use. Until then (or if the vehicle moves off) assume the tallest.
-            val tallest = vehicles.maxBy { it.effectiveHeightM }
+            val tallest = vehicles.filter { it.baseType.motor }.ifEmpty { vehicles }.maxBy { it.effectiveHeightM }
             currentId = tallest.id
             store.currentVehicleId = tallest.id
             mustChoose = vehicles.size > 1
@@ -1242,6 +1256,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A package copied into the app's own folder, by adb or a file manager. */
     val droppedPackage: Boolean get() = data.dropped() != null
+    val freeStorage: Long get() = data.freeBytes
     val unfinishedImport: Boolean get() = data.unfinished()
 
     /** What a computer put here and is in use already needn't be offered again. */
@@ -1288,13 +1303,9 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** [from]: the nearby device it comes from, which is told how it goes. */
-    fun startImport(from: uk.co.findit.satnav.nearby.Session? = null) {
+    fun startImport() {
         val plan = (importState as? ImportState.Ready)?.plan
-        if (plan == null || importing || plan.free < plan.needed || updates.swapping) {
-            from?.finish(false, "${nearby.name} is busy with other map data")
-            return
-        }
+        if (plan == null || importing || plan.free < plan.needed || updates.swapping) return
         installing = plan
         importState = ImportState.Running("Starting", 0, plan.bytes)
         importJob = viewModelScope.launch {
@@ -1303,29 +1314,22 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     var shown = 0L
                     var last = ""
-                    var told = 0L
                     data.install(plan, { job.ensureActive() }, { what, done ->
                         val now = SystemClock.elapsedRealtime()
                         if (what != last || now - shown > 300) { // not for every block
                             shown = now
                             last = what
-                            if (from != null && now - told > 1000) {
-                                told = now
-                                from.report(done, plan.bytes, what)
-                            }
                             viewModelScope.launch { if (importState is ImportState.Running) importState = ImportState.Running(what, done, plan.bytes) }
                         }
                     }) { part -> runBlocking { reopened(part) } }
                     if (plan.moving) data.clearDropFolder()
                 }
                 store.importFrom = null
-                from?.finish(true, "Installed on ${nearby.name}: ${plan.parts.joinToString(", ")}")
                 installed(plan)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("FindIt", "Import failed", e)
-                from?.finish(false, "${nearby.name} couldn't take all of it in: ${e.message}")
                 ImportState.Finished("Import stopped: ${e.message}. What was finished is in use; for the rest, the data you had.", false)
             } finally {
                 // Finished, stopped or paused: the route was checked against roads or closures that have gone.
@@ -1383,7 +1387,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** New data by internet. Does nothing at all unless the build says so. */
-    val updates = UpdatesModel(viewModelScope, data, online, store, { localNow().toLocalDate() }, { Instant.ofEpochMilli(nowUtcMillis()) }, { part ->
+    val updates: UpdatesModel = UpdatesModel(viewModelScope, data, online, store, { localNow().toLocalDate() }, { Instant.ofEpochMilli(nowUtcMillis()) }, { !roadsNeeded }, { reopened(it) }, { part ->
         reopened(part)
         // The old files have only been let go of so far: can the new ones be opened?
         val good = when (part) {
@@ -1431,6 +1435,8 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: RoutingRefused) {
             return null
         }
+        // None of it holds for a bicycle or a walker: a clear map.
+        if (!figures.type.motor) return Router.Roads(emptyList(), emptyList(), true)
         return router.closedIn(box, figures, localNow())
     }
 
@@ -1444,6 +1450,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: RoutingRefused) {
             return null
         }
+        if (!figures.type.motor) return MapSigns(emptyList(), true)
         val unit = settings.lengthUnit
         val inTiles = limitSigns.inBox(BoundingBox(box[0], box[2], box[1], box[3]))
         val others = router.signsIn(box, figures, localNow())
@@ -1481,7 +1488,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         /** How often the position moves on between GPS positions. */
         const val GUIDE_MS = 130L
         /** While one of these is open the connection to a nearby device stays. */
-        val NEARBY_SCREENS = setOf(Screen.NEARBY, Screen.TRAILS, Screen.TOUR, Screen.COPY)
+        val NEARBY_SCREENS = setOf(Screen.NEARBY, Screen.TRAILS, Screen.TOUR)
         /** 9 mph: nobody walks that fast. */
         const val DRIVING_MPS = 4.0
         const val NEAR_END_M = 300.0

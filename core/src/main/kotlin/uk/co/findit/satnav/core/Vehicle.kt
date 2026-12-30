@@ -2,8 +2,26 @@ package uk.co.findit.satnav.core
 
 import java.time.LocalDate
 
-/** Base vehicle type. "Towing a trailer" is a separate flag on top (plan §5.3). */
-enum class BaseType { CAR, COMMERCIAL, HGV }
+/** Base vehicle type. "Towing a trailer" is a separate flag on top (plan §5.3). The last two go by [PathPlanner]. */
+enum class BaseType {
+    CAR, COMMERCIAL, HGV, BICYCLE, WALKING;
+
+    val motor: Boolean get() = this != BICYCLE && this != WALKING
+    /** Rules for goods vehicles may hold for it. */
+    val goods: Boolean get() = this == COMMERCIAL || this == HGV
+    /** Suggested in the form, mph. */
+    val usualMph: Double get() = when (this) {
+        BICYCLE -> 12.0
+        WALKING -> 3.0
+        else -> Vehicle.DEFAULT_CRUISE_MPH
+    }
+    /** How near a turn is announced and chimed, against a motor vehicle: about as long before it. */
+    val nearness: Double get() = when (this) {
+        BICYCLE -> 0.5
+        WALKING -> 0.2
+        else -> 1.0
+    }
+}
 
 enum class Fuel { PETROL, DIESEL, ELECTRIC }
 
@@ -54,16 +72,22 @@ data class Vehicle(
     /** Used only to work out times, never to choose the road. */
     val cruiseMph: Double = DEFAULT_CRUISE_MPH,
     val zone: ZoneDetails = ZoneDetails(),
+    /** For a bicycle: cycle paths and quiet roads rather than the direct way. */
+    val quiet: Boolean = true,
 ) {
     val isTowing: Boolean get() = trailer != null
     val effectiveHeightM: Double get() = maxOf(heightM, trailer?.heightM ?: 0.0)
 
     /** Commercial, HGV and towing vehicles prefer car parks marked for large vehicles. */
-    val isLarge: Boolean get() = baseType != BaseType.CAR || isTowing
+    val isLarge: Boolean get() = baseType.goods || isTowing
 
     companion object {
         /** 90 km/h: the 2024 average on England's motorways and main A roads. Shown as 56. */
         const val DEFAULT_CRUISE_MPH = 55.9
+
+        /** Without an engine: its sizes and weight matter to no rule, only that they fit everywhere. */
+        fun unpowered(id: String, name: String, type: BaseType, mph: Double, quiet: Boolean, fuel: Fuel) =
+            Vehicle(id, name, type, 1.0, 0.7, 2.0, 100.0, fuel = fuel, showTrails = false, cruiseMph = mph, quiet = quiet)
 
         /** Stands in until the user enters a vehicle, so that nobody has to. A family car, on the large side. */
         val ORDINARY = Vehicle("ordinary-car", "Ordinary car", BaseType.CAR, 1.6, 1.85, 4.5, 2000.0, fuel = Fuel.PETROL)

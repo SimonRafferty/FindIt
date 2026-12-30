@@ -187,6 +187,9 @@ sealed class PlanResult {
         /** See [Planned.shortOf]: no street that is too narrow will do as a place to stop. */
         internal val avoidsNarrow: Boolean = false,
     ) : PlanResult() {
+        /** The vehicle can get to the stop, but not away from it again. */
+        val noWayOut: Boolean get() = stop >= 0 && leg + before > stop
+
         /** As seen from a trip with [stops] more stops in front. A fault at the start is then one of the stop before it. */
         internal fun after(stops: Int) = Unreachable(stop + stops, reason, text, sizeCause, limits, canContinue, messages, leg, through, trip, before + stops, zone, shutAhead, tooLow, avoidsNarrow)
     }
@@ -434,6 +437,7 @@ class RoutePlanner(
                 val used = passes // the reference doesn't count what follows
                 val stuck = unreachable(exact, i, t, e)
                 passes = used
+                blamed(exact, i, t, stuck.first)?.let { return it }
                 val through = stuck.second
                 if (through == null || stuck.first.limits.any { it.key !in trip.allowed }) return stuck.first
                 through
@@ -466,6 +470,7 @@ class RoutePlanner(
             legs.addAll(route.legs)
             warnings.addAll(route.warnings)
             t = localAfter(t, route.seconds)
+            if (i == trip.stops.lastIndex) trap(exact, done, t)?.let { return it }
             if (trip.stops[i].area) exact = exact.with(i, route.end)
             else if (done.leg.to != exact.stops[i].at) exact = exact.with(i, done.leg.to)
         }
@@ -473,6 +478,48 @@ class RoutePlanner(
         val left = Flat.metres(route.end, exact.stops.last().at)
         if (left > 100) note("The road ends ${Math.round(left / 10) * 10} m from ${trip.stops.last().name}")
         return PlanResult.Planned(route, notes.values.toList(), passed.values.toList(), access.toList(), rules.messages, met, narrow = narrow, shutAhead = shutAhead)
+    }
+
+    /** There is a way to stop [stop] and none out again: [u] is what is in the way of leaving. One that lies behind the stop: [PlanResult.Unreachable.leg]. */
+    private fun noWayOut(u: PlanResult.Unreachable, stop: Int, trip: Trip) =
+        PlanResult.Unreachable(stop, FailReason.STOP_LIMIT, u.text, true, u.limits, u.canContinue, u.messages, stop + 1, null, trip, shutAhead = u.shutAhead)
+
+    /**
+     * Is [u] something a vehicle can be caught behind: a barrier or narrow place, not passed by the driver's own choice? A weight
+     * limit is a rule, often only for some hours: whoever got in legally isn't stuck there.
+     */
+    private fun catches(u: PlanResult.Unreachable, trip: Trip) =
+        u.sizeCause && u.limits.any { it.dimension != null && it.dimension != Dimension.WEIGHT } && !u.limits.all { it.key in trip.allowed }
+
+    /**
+     * No way on from stop [i] - 1 to [i], because of the vehicle's size ([u]): is it the stop before that is wrong? A car park may
+     * have a way in without a limit in the data, and every way out under a barrier.
+     */
+    private fun blamed(trip: Trip, i: Int, t: LocalDateTime, u: PlanResult.Unreachable): PlanResult.Unreachable? {
+        if (i == 0 || u.stop < i - 1 || !catches(u, trip)) return null
+        val from = if (i == 1) trip.start else trip.stops[i - 2].at
+        tryTo { solve(trip.with(i - 1, from), i, trip.stops[i].at, t, trip.figures) } ?: return null
+        return noWayOut(u, i - 1, trip)
+    }
+
+    /** The same for the last stop: it is off the public road, and from there the vehicle can't get back to where it came from. */
+    private fun trap(trip: Trip, done: Done, t: LocalDateTime): PlanResult.Unreachable? {
+        val last = trip.stops.lastIndex
+        val end = done.solved.route.end
+        // In there already, or as good as: too late to say.
+        if (done.leg.onPublicRoad(true) || trip.stops[last].lane != null || Flat.metres(trip.start, end) < IN_THERE_M) return null
+        val pts = done.solved.route.legs.last().points
+        val back = Flat.at(pts, (Flat.length(pts) - 2000).coerceAtLeast(0.0))
+        if (Flat.metres(back, end) < 50) return null
+        val out = trip.with(last, end).let { it.copy(stops = it.stops + Place("", back), exclusions = emptyList(), mayTurn = true) }
+        val e = try {
+            solve(out, last + 1, back, t, trip.figures)
+            return null
+        } catch (e: LegFailed) {
+            e
+        }
+        val u = unreachable(out, last + 1, t, e).first
+        return if (catches(u, trip)) noWayOut(u, last, trip) else null
     }
 
     /** See [PlanResult.Planned.narrow]. Streets with the same limit one after the other, an estate say, count once. */
@@ -519,8 +566,8 @@ class RoutePlanner(
 
     override fun review(trip: Trip, current: PlanResult.Planned, alongM: Double, nextStop: Int) = Review(current.route, null, 0.0)
 
-    /** The same route with the time lost on [slow] roads as it is now: [depart] is this moment, [alongM] along it, before stop [nextStop]. */
-    internal fun retimed(route: Route, depart: LocalDateTime, alongM: Double, nextStop: Int, slow: List<SlowStretch> = rules.live?.slow.orEmpty()): Route {
+    /** The same route with the time lost on slow roads ([live]) as it is now: [depart] is this moment, [alongM] along it, before stop [nextStop]. */
+    internal fun retimed(route: Route, depart: LocalDateTime, alongM: Double, nextStop: Int, live: LiveRules? = rules.live): Route {
         var at: LocalDateTime? = null
         var before = 0.0
         return Route(route.legs.mapIndexed { i, leg ->
@@ -530,7 +577,7 @@ class RoutePlanner(
             if (i < nextStop) return@mapIndexed leg
             // When this leg began, or will.
             val began = at ?: localAfter(depart, -leg.unslowedTimes()[along.indexOfFirst { it >= here }.coerceAtLeast(0)])
-            leg.slowedBy(Slowdowns.lost(leg, slow, began)).also { at = localAfter(began, it.seconds) }
+            leg.slowedBy(Slowdowns.lost(leg, live, began)).also { at = localAfter(began, it.seconds) }
         }, route.warnings)
     }
 
@@ -642,20 +689,23 @@ class RoutePlanner(
         val tried = HashSet<LatLon>()
         var fallback: ClosestPoint? = null
         // Next to a narrow street most named roads are as narrow: the road that leads there comes first.
-        for (radius in (if (failed.avoidsNarrow) listOf(0.0) else emptyList()) + listOf(400.0, 1500.0, 5000.0, 20_000.0)) {
+        for (radius in (if (failed.avoidsNarrow) listOf(0.0) else emptyList()) + listOf(400.0, STREETS_M, 1500.0, 5000.0, 20_000.0)) {
             keepGoing()
             // The search data knows only roads with a name: a car park's lanes have none.
-            val nameless = if (radius == 400.0) roads.round(target.at, radius).take(MATRIX_SIZE / 2).map { Place("", it.at) } else emptyList()
-            val candidates = (before + nameless + if (radius == 0.0) emptyList() else streets(target.at, radius)).filter { tried.add(it.at) }.take(MATRIX_SIZE)
+            // First any of them; if all the nearest are in a car park that is shut to the vehicle, those of public roads.
+            val nameless = if (radius == 400.0 || radius == STREETS_M) roads.round(target.at, radius).filter { failed.leg <= i && radius == 400.0 || it.ordinary }.take(MATRIX_SIZE / 2).map { Place("", it.at) } else emptyList()
+            val candidates = (before + nameless + if (radius == 0.0) emptyList() else streets(target.at, radius)).filter { it.at !in tried }.distinctBy { it.at }.take(MATRIX_SIZE)
             if (candidates.isEmpty()) continue
             val reachable = matrix(listOf(from), candidates.map { it.at }, trip.figures.costing, Requests.costingOptions(trip.figures))
             for ((c, metres) in byWalk(target.at, candidates.filterIndexed { n, _ -> reachable[n] != null }).take(MAX_CANDIDATES)) {
                 keepGoing()
+                tried.add(c.at)
                 val solved = tryTo { solve(failed.trip, i, c.at, trip.depart, trip.figures) }?.solved ?: continue
                 val leg = solved.route.legs.last()
                 if (failed.avoidsNarrow && solved.uses.any { it.narrow.isNotEmpty() && it.toM >= Flat.length(leg.points) - LegPlanner.GAP_M }) continue
                 val last = roads.walk(leg.points.takeLast(12))?.last() ?: continue
-                if (unsuitable(last)) continue
+                if (unsuitable(last) || metres > MOST_WALK_M) continue
+                if (failed.leg > i && !leaves(failed.trip, i, leg)) continue
                 // The true end of the route, not the candidate: the figure shown must be honest.
                 val stop = ClosestPoint(leg.points.last(), last.names.firstOrNull() ?: c.name.takeIf { it.isNotEmpty() }, metres, canDriveOut(leg, trip))
                 if (stop.canDriveOut) return stop
@@ -664,6 +714,13 @@ class RoutePlanner(
             if (fallback != null) return fallback
         }
         return null
+    }
+
+    /** From the end of [leg], which leads near stop [i], is there a way on to the next stop, or back? */
+    private fun leaves(trip: Trip, i: Int, leg: Leg): Boolean {
+        val next = trip.stops.getOrNull(i + 1)?.at ?: Flat.at(leg.points, (Flat.length(leg.points) - 2000).coerceAtLeast(0.0))
+        val on = trip.with(i, leg.points.last()).copy(stops = trip.stops.take(i) + Place("", leg.points.last()) + Place("", next), exclusions = emptyList())
+        return tryTo { solve(on, i + 1, next, trip.depart, trip.figures) } != null
     }
 
     /** The last roads before the first thing in the way, nearest to it first. */
@@ -714,6 +771,10 @@ class RoutePlanner(
     }
 
     private companion object {
+        const val STREETS_M = 401.0
+        /** Farther than this isn't near a place. */
+        const val MOST_WALK_M = 30_000.0
+        const val IN_THERE_M = 300.0
         const val MAX_CANDIDATES = 5
         const val MATRIX_SIZE = 24
         /** Metres from the middle of a town at which to look for another road, and how many to plan a route to. */

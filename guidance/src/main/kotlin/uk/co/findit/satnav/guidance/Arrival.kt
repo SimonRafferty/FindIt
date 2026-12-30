@@ -54,7 +54,9 @@ class ArrivalEstimator(usual: UsualTimes = UsualTimes(), private val typical: Ty
     /** As it was at the start: today's drive is compared with this, so nothing counts twice. */
     private val before = usual
 
-    private class Block(val fromM: Double, val toM: Double, val seconds: Double, val kind: RoadKind, val road: String?, val at: LatLon, val headingDeg: Double)
+    private class Block(val fromM: Double, val toM: Double, val seconds: Double, val kind: RoadKind, val road: String?, val at: LatLon, val headingDeg: Double,
+        /** The part of it, 0 to 1, whose speed was measured just now: what this vehicle usually loses is in that already. */
+        val measured: Double)
 
     private var route: GuidanceRoute? = null
     private var blocks: List<Block> = emptyList()
@@ -114,7 +116,8 @@ class ArrivalEstimator(usual: UsualTimes = UsualTimes(), private val typical: Ty
             restS = 0.0
         }
         if (alongM - from < PROGRESS_M) return
-        val kind = blockAt(alongM)?.kind ?: return
+        val block = blockAt(alongM) ?: return
+        val kind = block.kind
         val should = (secondsTo(alongM, utcMs) - secondsTo(from, utcMs)).coerceAtLeast(0.0)
         val took = sinceS
         val counted = underWay && longestRestS <= PARKED_S
@@ -127,9 +130,13 @@ class ArrivalEstimator(usual: UsualTimes = UsualTimes(), private val typical: Ty
             predicted[k] *= fade
         }
         actual[kind.ordinal] += took
-        predicted[kind.ordinal] += should
-        learned = learned.plus(kind, took, should)
+        // Put as if the usual correction had been used in full: [today] takes it off again.
+        predicted[kind.ordinal] += should * usual(block) / before.factor(kind)
+        // Measured traffic teaches nothing about the vehicle, and nothing of it may be stored.
+        if (block.measured < 0.1) learned = learned.plus(kind, took, should)
     }
+
+    private fun usual(b: Block) = 1 + (before.factor(b.kind) - 1) * (1 - b.measured)
 
     private fun today(k: RoadKind): Double {
         val expected = predicted[k.ordinal] * before.factor(k)
@@ -139,15 +146,15 @@ class ArrivalEstimator(usual: UsualTimes = UsualTimes(), private val typical: Ty
     /** Corrected seconds from here to a place farther along the route. */
     fun remainingS(alongM: Double, toM: Double, utcMs: Long): Double {
         var t = 0.0
-        val factors = RoadKind.entries.map { before.factor(it) to today(it) }
+        val todays = RoadKind.entries.map { today(it) }
         for (i in blockIndex(alongM) until blocks.size) {
             val b = blocks[i]
             if (b.fromM >= toM) break
             val length = b.toM - b.fromM
             val part = if (length > 0) (minOf(toM, b.toM) - maxOf(alongM, b.fromM)).coerceAtLeast(0.0) / length else 1.0
-            val (usual, today) = factors[b.kind.ordinal]
+            val today = todays[b.kind.ordinal]
             val near = if (t < NEAR_S) 1.0 else exp(-(t - NEAR_S) / FADE_S)
-            t += part * predicted(b, utcMs + (t * 1000).toLong()) * usual * (1 + (today - 1) * near)
+            t += part * predicted(b, utcMs + (t * 1000).toLong()) * usual(b) * (1 + (today - 1) * near)
         }
         return t
     }
@@ -219,7 +226,7 @@ class ArrivalEstimator(usual: UsualTimes = UsualTimes(), private val typical: Ty
         var from = 0.0
         return cuts.map { (to, kind, road) ->
             val middle = (from + to) / 2
-            Block(from, to, r.secondsAt(minOf(to, r.lengthM)) - r.secondsAt(from), kind, road, r.pointAt(middle), r.headingAt(middle)).also { from = to }
+            Block(from, to, r.secondsAt(minOf(to, r.lengthM)) - r.secondsAt(from), kind, road, r.pointAt(middle), r.headingAt(middle), r.measuredPart(from, to)).also { from = to }
         }
     }
 

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,7 +45,9 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,12 +62,12 @@ import java.time.LocalDateTime
 import kotlin.math.roundToInt
 import uk.co.findit.satnav.DeviceActions
 import uk.co.findit.satnav.FindItViewModel
+import uk.co.findit.satnav.MapFingers
 import uk.co.findit.satnav.Screen
 import uk.co.findit.satnav.Words
 import uk.co.findit.satnav.core.AutoZoom
 import uk.co.findit.satnav.core.MotionState
 import uk.co.findit.satnav.core.localAfter
-import uk.co.findit.satnav.core.TwoFingerGesture
 import uk.co.findit.satnav.core.Units
 import uk.co.findit.satnav.trails.Shapes
 import uk.co.findit.satnav.trails.TrailRecorder
@@ -128,7 +131,14 @@ fun MapLayer(model: FindItViewModel, camera: MapCamera, frame: MapFrame, modifie
             onProblem = { problem = it }, modifier = Modifier.fillMaxSize(),
             patienceMs = 20_000L shl attempt, onStuck = { if (attempt < 3) attempt++ },
         ) }
-        Box(Modifier.fillMaxSize().mapGestures(model, camera))
+        val slop = with(LocalDensity.current) { 24.dp.toPx() }
+        var corner by remember { mutableStateOf(Offset.Zero) }
+        DisposableEffect(corner, frame, slop, camera) {
+            val target = MapFingers.Target(corner.x + frame.left, corner.y + frame.top, corner.x + frame.right, corner.y + frame.bottom, slop, camera::pinch, model::setTilt)
+            model.fingers.target = target
+            onDispose { if (model.fingers.target === target) model.fingers.target = null }
+        }
+        Box(Modifier.fillMaxSize().onGloballyPositioned { corner = it.positionInWindow() }.mapGestures(model, camera))
         if (model.offerMaps && model.missingParts.isNotEmpty() && model.importState == null && route == null && lane == null)
             MapsNeeded(model, Modifier.align(Alignment.Center).padding(12.dp))
         else problem?.takeIf { route == null && lane == null }?.let {
@@ -142,20 +152,19 @@ fun MapLayer(model: FindItViewModel, camera: MapCamera, frame: MapFrame, modifie
 }
 
 /**
- * All the map's gestures (plan §6b): double tap for the panel, pinch, two-finger swipe for the
- * tilted view; and, only when stopped, dragging and a long press. A single tap does nothing.
+ * The map's gestures with one finger (plan §6b): double tap for the panel; and, only when stopped,
+ * dragging and a long press. A single tap does nothing. Those with two fingers are in [MapFingers].
  */
 @Composable
 private fun Modifier.mapGestures(model: FindItViewModel, camera: MapCamera): Modifier {
     val latest by rememberUpdatedState(model)
-    val slop = with(LocalDensity.current) { 24.dp.toPx() }
     val lastTap = remember { LongArray(1) }
     return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val finger = down.id
             var dragging = false
-            var two: TwoFingerGesture? = null
+            var two = false
             // Until something else happens this may be a long press.
             val held = try {
                 withTimeout(viewConfiguration.longPressTimeoutMillis) {
@@ -192,18 +201,13 @@ private fun Modifier.mapGestures(model: FindItViewModel, camera: MapCamera): Mod
                 val pressed = currentEvent.changes.filter { it.pressed }
                 if (pressed.isEmpty()) break
                 if (pressed.size >= 2) {
-                    val (a, b) = pressed.map { it.position }
-                    val gesture = two ?: TwoFingerGesture(slop, a.x, a.y, b.x, b.y).also { two = it }
-                    val spread = gesture.move(a.x, a.y, b.x, b.y)
-                    if (spread != 1f) camera.pinch(spread)
-                    dragging = false
-                } else if (dragging && two == null && pressed[0].id == finger && pressed[0].positionChanged() && latest.canChange) {
+                    two = true
+                } else if (dragging && !two && pressed[0].id == finger && pressed[0].positionChanged() && latest.canChange) {
                     val by = pressed[0].position - pressed[0].previousPosition
                     camera.pan(by.x, by.y)
                 }
                 awaitPointerEvent()
             }
-            two?.swipedDown()?.let { latest.setTilt(it) }
         }
     }
 }
@@ -249,7 +253,7 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
             // Read only where it is drawn: it changes at every frame while the map turns, and nothing else has to be done again then.
             val turned = { ((model.guide.mapHeading ?: 0.0) - camera.shownBearing).toFloat() }
             val tilted by remember(camera) { derivedStateOf { camera.shownTilt > 0.5 } }
-            if (tilted) TiltedVehicle(vehicle, turned, { camera.shownTilt.toFloat() }, pivot, Modifier.size(dp(wide), dp(high)).graphicsLayer { alpha = if (model.gpsLost) 0.45f else 1f })
+            if (tilted && vehicle.baseType.motor) TiltedVehicle(vehicle, turned, { camera.shownTilt.toFloat() }, pivot, Modifier.size(dp(wide), dp(high)).graphicsLayer { alpha = if (model.gpsLost) 0.45f else 1f })
             else VehiclePicture(
                 vehicle,
                 Modifier.size(dp(wide), dp(high)).graphicsLayer {
@@ -368,6 +372,21 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
                         Modifier.size(dp(210 * u), dp(maxOf(110 * u, 15 * pxPerMm))).clip(RoundedCornerShape(12.dp)).background(palette.sign).press { trip.skipWaypoint() },
                         contentAlignment = Alignment.Center,
                     ) { SizedText("Skip", 46 * u, Color.White, FontWeight.Black) }
+                }
+            }
+            trip.quicker?.let { q ->
+                // Not answered, it goes away and the route stays. A yes or no can also be said.
+                Column(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(palette.ui).padding(dp(14 * u)),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dp(12 * u)),
+                ) {
+                    SizedText("Re-route? Saves ${q.minutes} min", 34 * u, palette.ink, FontWeight.Black, maxLines = 2, align = TextAlign.Center)
+                    Row(horizontalArrangement = Arrangement.spacedBy(dp(16 * u))) {
+                        for ((text, act) in listOf<Pair<String, () -> Unit>>("Yes" to { trip.takeQuicker() }, "No" to { trip.leaveQuicker() })) Box(
+                            Modifier.size(dp(170 * u), dp(maxOf(110 * u, 15 * pxPerMm))).clip(RoundedCornerShape(12.dp)).background(palette.sign).press { act() },
+                            contentAlignment = Alignment.Center,
+                        ) { SizedText(text, 46 * u, Color.White, FontWeight.Black) }
+                    }
                 }
             }
             trip.warningAhead()?.let { ahead ->

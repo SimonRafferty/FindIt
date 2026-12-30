@@ -80,7 +80,17 @@ data class VehicleDraft(
     val firstRegistered: String = "",
     val historicTax: Boolean? = null,
     val original: Boolean? = null,
+    val quiet: Boolean = true,
 ) {
+    /** On a bicycle or on foot: nothing more is asked than the first page. */
+    val unpowered: Boolean get() = baseType?.motor == false
+
+    /** Another type, with the speed that is usual for it when the last one's wouldn't do. */
+    fun typed(type: BaseType) = copy(
+        baseType = type, towing = towing && type.motor,
+        cruiseMph = if (type == baseType || type.motor && baseType?.motor != false) cruiseMph else shownMph(type.usualMph),
+    )
+
     val trailsShown: Boolean get() = showTrails ?: (baseType == BaseType.CAR && !towing)
 
     /** Changing units converts what has already been typed (unreadable entries are left alone). */
@@ -110,6 +120,7 @@ data class VehicleDraft(
             else if (value !in VehicleRanges.weightKg) add(DraftProblem(field, "$label must be between 0.5 t and 60 t"))
         }
 
+        if (unpowered) return@buildList
         if (baseType == null) add(DraftProblem(DraftField.TYPE, if (towing) "Towing vehicle missing" else "Vehicle type missing"))
         metres(DraftField.HEIGHT, "Vehicle height", height, VehicleRanges.heightWidthM)
         metres(DraftField.WIDTH, "Vehicle width", width, VehicleRanges.heightWidthM)
@@ -145,6 +156,11 @@ data class VehicleDraft(
     /** The vehicle, or what still has to be put right. */
     fun build(): Pair<Vehicle?, List<DraftProblem>> {
         val problems = problems()
+        if (baseType != null && !baseType.motor) {
+            val mph = cruiseMph.trim().toDoubleOrNull()?.takeIf { it in 1.0..30.0 } ?: baseType.usualMph
+            val shown = name.trim().ifEmpty { baseType.name.lowercase().replaceFirstChar { it.uppercase() } }
+            return Vehicle.unpowered(id, shown, baseType, mph, quiet, fuel ?: Fuel.PETROL) to emptyList()
+        }
         val chosenFuel = fuel
         if (problems.isNotEmpty() || baseType == null || chosenFuel == null) return null to problems
         fun metres(text: LengthText) = text.toMetres(lengthUnit)!!
@@ -174,7 +190,7 @@ data class VehicleDraft(
             minChargerKw, showTrails?.toString().orEmpty(), lengthUnit.name, weightUnit.name,
         ) + length(height) + length(width) + length(this.length) +
             length(trailerHeight) + length(trailerWidth) + length(trailerLength) + cruiseMph +
-            listOf(motorhome?.toString().orEmpty(), vanBody?.toString().orEmpty(), firstRegistered, historicTax?.toString().orEmpty(), original?.toString().orEmpty())
+            listOf(motorhome?.toString().orEmpty(), vanBody?.toString().orEmpty(), firstRegistered, historicTax?.toString().orEmpty(), original?.toString().orEmpty(), quiet.toString())
     }
 
     companion object {
@@ -195,6 +211,7 @@ data class VehicleDraft(
                 cruiseMph = saved[31],
                 motorhome = saved.getOrNull(32)?.toBooleanStrictOrNull(), vanBody = saved.getOrNull(33)?.toBooleanStrictOrNull(),
                 firstRegistered = saved.getOrNull(34).orEmpty(), historicTax = saved.getOrNull(35)?.toBooleanStrictOrNull(), original = saved.getOrNull(36)?.toBooleanStrictOrNull(),
+                quiet = saved.getOrNull(37)?.toBooleanStrictOrNull() ?: true,
             )
         }.getOrNull()
 
@@ -209,8 +226,11 @@ data class VehicleDraft(
             minChargerKw = v.minChargerKw.toString(), showTrails = v.showTrails,
             lengthUnit = lengthUnit, weightUnit = weightUnit, cruiseMph = shownMph(v.cruiseMph),
             motorhome = v.zone.motorhome, vanBody = v.zone.vanBody, firstRegistered = v.zone.firstRegistered?.let { TYPED.format(it) }.orEmpty(),
-            historicTax = v.zone.historicTax, original = v.zone.original,
-        )
+            historicTax = v.zone.historicTax, original = v.zone.original, quiet = v.quiet,
+        ).let {
+            // Nobody has given these: should it become a motor vehicle, they are asked for.
+            if (v.baseType.motor) it else it.copy(height = LengthText(), width = LengthText(), length = LengthText(), grossWeight = "", showTrails = null)
+        }
 
         private val TYPED = DateTimeFormatter.ofPattern("ddMMuuuu").withResolverStyle(ResolverStyle.STRICT)
 

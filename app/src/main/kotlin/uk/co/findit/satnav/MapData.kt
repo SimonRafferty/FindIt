@@ -17,6 +17,7 @@ import java.time.LocalDate
 import java.util.zip.GZIPInputStream
 import org.json.JSONObject
 import uk.co.findit.satnav.core.BuildLabel
+import uk.co.findit.satnav.core.DamagedFile
 import uk.co.findit.satnav.core.DataInstaller
 import uk.co.findit.satnav.core.DataPart
 import uk.co.findit.satnav.online.DataUpdates
@@ -129,23 +130,78 @@ class MapData(private val context: Context) {
     fun install(plan: Plan, keepGoing: () -> Unit, progress: (String, Long) -> Unit, switched: (DataPart) -> Unit) {
         var before = 0L
         for (part in installer.wanted(plan.manifest)) {
-            // Paths in the manifest are inside the part's own folder.
-            val inPart = object : PackageSource {
-                override fun open(path: String) = plan.source.open("${part.part.key}/$path")
-                override fun open(path: String, from: Long) = plan.source.open("${part.part.key}/$path", from)
-                override fun expect(files: List<Pair<String, Long>>) = plan.source.expect(files.map { "${part.part.key}/${it.first}" to it.second })
-                override fun movable(path: String) = plan.source.movable("${part.part.key}/$path")
-            }
-            installer.install(part, inPart, keepGoing, { progress(part.part.title, before + it) }) { folder ->
-                progress("${part.part.title}: checking", before + part.bytes)
-                check(part.part, folder, plan.latest)
-            }
-            installed = installer.installed()
-            switched(part.part)
-            installer.removeOld()
+            install(part, plan.source, plan.latest, keepGoing, { what, done -> progress(what, before + done) }, switched)
             before += part.bytes
         }
     }
+
+    private fun install(part: PackagePart, source: PackageSource, latest: LocalDate?, keepGoing: () -> Unit, progress: (String, Long) -> Unit, switched: (DataPart) -> Unit) {
+        // Paths in the manifest are inside the part's own folder.
+        val inPart = object : PackageSource {
+            override fun open(path: String) = source.open("${part.part.key}/$path")
+            override fun open(path: String, from: Long) = source.open("${part.part.key}/$path", from)
+            override fun expect(files: List<Pair<String, Long>>) = source.expect(files.map { "${part.part.key}/${it.first}" to it.second })
+            override fun movable(path: String) = source.movable("${part.part.key}/$path")
+        }
+        installer.install(part, inPart, keepGoing, { progress(part.part.title, it) }) { folder ->
+            progress("${part.part.title}: checking", part.bytes)
+            check(part.part, folder, latest)
+        }
+        installed = installer.installed()
+        switched(part.part)
+        installer.removeOld()
+    }
+
+    /**
+     * One part straight from another device, which the user has agreed to. [mayRelease]: the old one may go first if there isn't
+     * room for both. [switched] also when that has happened. What has come stays here if it is broken off; see [discard].
+     */
+    fun receive(part: PackagePart, source: PackageSource, latest: LocalDate, keepGoing: () -> Unit, mayRelease: () -> Boolean, progress: (String, Long) -> Unit, switched: (DataPart) -> Unit) {
+        if (installed[part.part]?.fingerprint == part.fingerprint) return // before FindIt was started again
+        makeRoom(listOf(part.part), { part.bytes - installer.sizeFetched(part) + SPARE - freeBytes }, mayRelease, switched) {
+            installer.keepOnly(listOf(part))
+            downloads.discardUnfinished()
+        }
+        for (again in 2 downTo 0) try {
+            return install(part, source, latest, keepGoing, progress, switched)
+        } catch (e: DamagedFile) {
+            if (again == 0) throw e
+            Log.w("FindIt", "Once more: ${e.message}")
+        }
+    }
+
+    /** [message] is for the user. */
+    class NoRoom(message: String) : IOException(message)
+
+    /**
+     * Until [lack] is nothing: first what is of no use any more goes, with [tidy]; then the installed [parts], as new ones are on their
+     * way. Throws [NoRoom], with nothing in use deleted, if not even that would do.
+     */
+    fun makeRoom(parts: List<DataPart>, lack: () -> Long, mayRelease: () -> Boolean, switched: (DataPart) -> Unit, tidy: () -> Unit) {
+        if (lack() <= 0) return
+        tidy()
+        installer.removeOld()
+        if (lack() <= 0) return
+        val old = parts.filter { it in installed && it !in KEPT }.associateWith { installer.sizeInstalled(it) }
+        val short = lack() - old.values.sum()
+        if (short > 0) throw NoRoom("not enough room: free ${uk.co.findit.satnav.ui.size(short)} more on this device")
+        if (!mayRelease()) throw NoRoom("not enough room for the old and the new at once: end the route, then try again")
+        for ((part, _) in old.entries.sortedByDescending { it.value }) {
+            Log.i("FindIt", "The old ${part.key} goes first, for want of room")
+            installer.release(part) {
+                installed = installer.installed()
+                switched(part)
+            }
+            // Room can take a moment to be given back.
+            for (i in 0 until 20) if (lack() > 0) Thread.sleep(100) else return
+        }
+    }
+
+    /** Is there too little room for a new one of [bytes] beside the old? */
+    fun tight(part: DataPart, bytes: Long): Boolean = part in installed && part !in KEPT && bytes + SPARE > freeBytes
+
+    /** What has come of these and isn't in use. */
+    fun discard(parts: Set<DataPart>) = installer.discard(parts)
 
     /**
      * Downloaded parts are put in use together: all or none. [reopened] makes the app open the new files of a part; if one
@@ -294,6 +350,9 @@ class MapData(private val context: Context) {
 
     companion object {
         const val PACKAGE_NAME = "FindIt-data"
+        private const val SPARE = 50L shl 20
+        /** New ones are checked against the old, which so can't go first. They are small. */
+        private val KEPT = setOf(DataPart.TRAILS, DataPart.ZONES, DataPart.CLOSURES)
         const val POIS = "pois.sqlite"
         const val SEARCH = "search.sqlite"
         const val TRAILS = "trails.sqlite"

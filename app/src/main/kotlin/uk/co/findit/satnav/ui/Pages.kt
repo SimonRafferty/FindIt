@@ -52,6 +52,7 @@ import uk.co.findit.satnav.ImportState
 import uk.co.findit.satnav.OnlineModel
 import uk.co.findit.satnav.UpdatesModel
 import uk.co.findit.satnav.core.BuildLabel
+import uk.co.findit.satnav.online.DataUpdates
 import uk.co.findit.satnav.core.DataPart
 import uk.co.findit.satnav.core.ZonePlanner
 import uk.co.findit.satnav.Screen
@@ -61,6 +62,7 @@ import uk.co.findit.satnav.VoiceChoice
 import uk.co.findit.satnav.core.DistanceUnit
 import uk.co.findit.satnav.core.LengthUnit
 import uk.co.findit.satnav.core.Units
+import uk.co.findit.satnav.core.BaseType
 import uk.co.findit.satnav.core.Vehicle
 import uk.co.findit.satnav.core.WeightUnit
 import uk.co.findit.satnav.guidance.SoundMode
@@ -100,7 +102,7 @@ fun Chooser(model: FindItViewModel) {
                                 Column {
                                     Text(vehicle.name, color = ink, fontSize = 26.sp, fontWeight = FontWeight.Black)
                                     Text(summary(vehicle, model.settings.lengthUnit), color = ink, fontSize = 18.sp)
-                                    Text(vehicle.fuel.name.lowercase().replaceFirstChar { it.uppercase() }, color = ink, fontSize = 18.sp)
+                                    if (vehicle.baseType.motor) Text(vehicle.fuel.name.lowercase().replaceFirstChar { it.uppercase() }, color = ink, fontSize = 18.sp)
                                 }
                             }
                         }
@@ -114,6 +116,7 @@ fun Chooser(model: FindItViewModel) {
 
 /** "2.05 m · 1.79 m · 2.5 t": the figures that are checked against restrictions. */
 private fun summary(v: Vehicle, unit: LengthUnit): String {
+    if (!v.baseType.motor) return (if (v.baseType == BaseType.BICYCLE) (if (v.quiet) "Quiet routes · " else "Direct routes · ") else "") + "${Math.round(v.cruiseMph)} mph"
     fun length(metres: Double) = if (unit == LengthUnit.METRES) {
         String.format(Locale.UK, "%.2f m", metres)
     } else {
@@ -179,7 +182,7 @@ fun SettingsPage(model: FindItViewModel, device: DeviceActions) = BoxWithConstra
                             Setting(
                                 "Voice",
                                 "sherpa-onnx (Apache 2.0) with eSpeak NG (GPL 3). " +
-                                    if (kokoro != null) "Lily and Daniel: Kokoro v1.0 by hexgrad (Apache 2.0). Cori: from Piper (public domain)."
+                                    if (kokoro != null) "Cori: from Piper (public domain). All other voices: Kokoro v1.0 by hexgrad (Apache 2.0)."
                                     else "Voices from Piper: Cori (public domain); Northern English Male, recordings by Google (CC BY-SA 4.0).",
                             ) {
                                 if (kokoro != null) {
@@ -360,6 +363,14 @@ private fun RouteRows(model: FindItViewModel) {
     val s = model.settings
     val r = s.route
     fun set(new: uk.co.findit.satnav.core.RouteOptions) = model.update(s.copy(route = new))
+    val vehicle = model.vehicle
+    if (vehicle?.baseType == BaseType.BICYCLE) Setting("Cycling", "Quiet routes prefer cycle paths and small roads. Direct routes take the shorter way along busier roads.") {
+        PickOne(QUIET_OR_DIRECT, vehicle.quiet) { model.cycleQuietly(it) }
+    }
+    if (vehicle?.baseType?.motor == false) {
+        Setting("Other choices", "Tolls, motorways and charging zones are only for motor vehicles. Ferries are avoided where there is another way.") {}
+        return
+    }
     Setting("Routes", "Whatever is chosen here, roads the vehicle is too big for, or not allowed on, are never used.") {
         PickOne(listOf(false to "Fastest", true to "Shortest"), r.shortest) { set(r.copy(shortest = it)) }
     }
@@ -384,6 +395,7 @@ private fun OnlineRows(model: FindItViewModel, device: DeviceActions) {
     }
     Setting(
         "Online", "FindIt works without a connection. With one, it goes round roads that have just been closed and allows for lanes that are shut. " +
+            "With a TomTom key it also goes round queues and corrects the arrival time. TomTom then sees which parts of the map you drive through, but never your route or destination. " +
             "Planned closures come with the map data and cover England only. Where a source knows nothing, that never means a road is open.",
     ) {}
     for (source in model.online.sources) {
@@ -454,7 +466,7 @@ internal fun size(bytes: Long): String =
     if (bytes >= 1_000_000_000) String.format(Locale.UK, "%.1f GB", bytes / 1e9) else if (bytes >= 1_000_000) "${bytes / 1_000_000} MB" else "${(bytes + 999) / 1000} kB"
 
 @Composable
-private fun ProgressBar(done: Long, total: Long) {
+internal fun ProgressBar(done: Long, total: Long) {
     Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)).background(LocalPalette.current.line)) {
         Box(
             Modifier.fillMaxHeight().fillMaxWidth((done.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f))
@@ -463,15 +475,15 @@ private fun ProgressBar(done: Long, total: Long) {
     }
 }
 
-/** Maps by internet: from the first time on a new device to the monthly update. */
+/** Map data by internet: from the first time on a new device to the monthly update. */
 @Composable
 internal fun DownloadRow(model: FindItViewModel) {
-    Setting("Maps by internet", model.updates.state ?: "All of Great Britain, about 2.6 GB, or only what is new. Use Wi-Fi and keep FindIt open.") {
+    Setting("Maps & Data by internet", model.updates.state ?: "All of Great Britain, about 2.3 GB, or only what is new. You choose what to import. Use Wi-Fi and keep FindIt open.") {
         DownloadButtons(model, urge = model.mapFile == null) {}
     }
 }
 
-/** How far it is, and what can be done about it. [more]: other buttons beside "Download maps". */
+/** How far it is, and what can be done about it. [more]: other buttons beside "Download". */
 @Composable
 private fun DownloadButtons(model: FindItViewModel, urge: Boolean, more: @Composable () -> Unit) {
     val updates = model.updates
@@ -480,14 +492,53 @@ private fun DownloadButtons(model: FindItViewModel, urge: Boolean, more: @Compos
         Note("${size(done)} of ${size(total)}")
     }
     when {
-        updates.swapping -> Unit
+        updates.swapping || updates.stopping -> Unit
         updates.asked -> Choices {
             if (updates.costs) BigButton("Use it anyway") { updates.start(costly = true) }
             BigButton("Stop") { updates.stop() }
         }
         else -> Choices {
-            BigButton("Download maps", selected = urge) { updates.start() }
+            BigButton("Download", selected = urge) { model.openDownload() }
             more()
+        }
+    }
+}
+
+/** What there is on the internet: the user ticks what is to be imported, as with a nearby device. */
+@Composable
+fun DownloadPage(model: FindItViewModel) {
+    val updates = model.updates
+    val choices = updates.choices
+    Page("Maps & Data by internet", HeaderAction("Back") { model.back() }) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), Arrangement.spacedBy(12.dp)) {
+                updates.state?.let { Heading(it) }
+                if (updates.busy) {
+                    DownloadButtons(model, urge = false) {}
+                    Note("You can leave this page. After a break in the connection, or another start of FindIt, it goes on where it stopped. Stop deletes what isn't finished.")
+                } else {
+                    if (updates.looking) Heading("Looking at what there is…")
+                    for (c in choices.orEmpty()) {
+                        val together = c.all.size > 1
+                        val title = if (together) "Roads, search, green lanes, closures and zones" else c.all[0].part.part.title
+                        val about = when (c.state) {
+                            DataUpdates.Choice.State.SAME -> "Already on this device"
+                            DataUpdates.Choice.State.OLDER -> "Yours is newer"
+                            DataUpdates.Choice.State.NEW -> "${BuildLabel.words(c.build)}, ${size(c.bytes)} to download." + (if (together) " They belong together." else "") +
+                                if (updates.tight(c)) " Not enough room for both: yours is deleted first." else ""
+                        }
+                        TickRow(title, about, c.ids.any { it in updates.ticked }.takeIf { c.state == DataUpdates.Choice.State.NEW }) { updates.tick(c) }
+                    }
+                    if (!updates.looking) Choices { BigButton("Look again") { updates.look() } }
+                }
+            }
+            if (!updates.busy && choices != null) {
+                Box(Modifier.fillMaxWidth().height(2.dp).background(LocalPalette.current.line))
+                Box(Modifier.padding(12.dp)) {
+                    val some = choices.any { c -> c.state == DataUpdates.Choice.State.NEW && c.ids.any { it in updates.ticked } }
+                    BigButton("Import", Modifier.fillMaxWidth(), selected = some, enabled = some) { updates.import() }
+                }
+            }
         }
     }
 }
@@ -499,7 +550,7 @@ internal fun MapsNeeded(model: FindItViewModel, modifier: Modifier) {
     val all = missing.size == 4
     Column(modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(12.dp)).background(LocalPalette.current.ui).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Heading(if (all) "FindIt needs its maps" else "Missing: ${missing.joinToString(", ") { it.title }}")
-        Note(model.updates.state ?: "All of Great Britain, about 2.6 GB. Use Wi-Fi and keep FindIt open. After that it works without internet.")
+        Note(model.updates.state ?: "All of Great Britain, about 2.3 GB. Use Wi-Fi and keep FindIt open. After that it works without internet.")
         DownloadButtons(model, urge = true) {
             BigButton("From another device") { model.open(Screen.SETTINGS) }
             BigButton("Later") { model.offerMaps = false }
@@ -542,7 +593,7 @@ internal fun ImportRows(model: FindItViewModel) {
     }
     val idle = model.importState == null || model.importState is ImportState.Finished
     if (idle) {
-        if (model.unfinishedImport) {
+        if (model.unfinishedImport && !model.nearbyGoing) {
             Setting("An import was interrupted", "What has been copied is kept.") {
                 Choices {
                     BigButton("Carry on", selected = true) { model.carryOnImport() }
@@ -557,6 +608,8 @@ internal fun ImportRows(model: FindItViewModel) {
 @Composable
 internal fun InstalledRows(model: FindItViewModel) {
     val installed = model.installedParts
-    Setting("Map data on this device", DataPart.entries.joinToString("\n") { "${it.title}: ${installed[it]?.build?.let(BuildLabel::words) ?: if (it == DataPart.PLACES) model.dataStatus.text.removePrefix("Places: ") else "none"}" }) {}
+    // Again after every change to the map data.
+    val free = remember(installed, model.importState, model.updates.progress, model.updates.state) { model.freeStorage }
+    Setting("Map data on this device", "Free storage: ${size(free)}\n" + DataPart.entries.joinToString("\n") { "${it.title}: ${installed[it]?.build?.let(BuildLabel::words) ?: if (it == DataPart.PLACES) model.dataStatus.text.removePrefix("Places: ") else "none"}" }) {}
     model.closures?.let { Setting("Closures and orders", (listOf(it.text) + it.messages + listOfNotNull(model.clockNote)).joinToString("\n")) {} }
 }

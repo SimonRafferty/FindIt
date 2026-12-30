@@ -61,7 +61,7 @@ class RoadLookup(
      * and ends the app, which nothing can catch. So the leg is asked about in pieces. Neighbouring
      * pieces overlap, and the roads in the overlap are kept from both: nothing is lost at a join.
      */
-    fun walkLeg(points: List<LatLon>): List<Edge>? {
+    fun walkLeg(points: List<LatLon>, costing: String = "auto"): List<Edge>? {
         if (points.size < 2) return null
         val along = LegPlanner.lengths(points)
         val out = ArrayList<Edge>()
@@ -72,7 +72,7 @@ class RoadLookup(
             val piece = points.subList(a, b + 1)
             // Now and then the exact walk loses its way.
             out += listOf("edge_walk", "map_snap").firstNotNullOfOrNull { how ->
-                trace(piece, how, Requests.EVERY_ROAD, along[a])?.takeIf { covers(it, piece, along[b] - along[a]) }
+                trace(piece, how, Requests.EVERY_ROAD, along[a], costing = costing)?.takeIf { covers(it, piece, along[b] - along[a]) }
             } ?: return null
             if (b == points.lastIndex) return out
             val start = a
@@ -106,9 +106,9 @@ class RoadLookup(
     fun walk(points: List<LatLon>): List<Edge>? = trace(points, "walk_or_snap", Requests.EVERY_ROAD)
 
     /** [match]: how the engine is to find the roads (its own names). [fromM]: where the piece begins in the leg. */
-    private fun trace(points: List<LatLon>, match: String, options: JSONObject, fromM: Double = 0.0, more: List<String> = emptyList()): List<Edge>? {
+    private fun trace(points: List<LatLon>, match: String, options: JSONObject, fromM: Double = 0.0, more: List<String> = emptyList(), costing: String = "auto"): List<Edge>? {
         val request = JSONObject().put("encoded_polyline", Polyline.encode(points, 1e6)).put("shape_match", match)
-            .put("costing", "auto").put("costing_options", JSONObject().put("auto", options))
+            .put("costing", costing).put("costing_options", JSONObject().put(costing, options))
             .put("filters", JSONObject().put("action", "include").put("attributes", JSONArray(EDGE_FIELDS + more)))
         val answer = try {
             JSONObject(engine.traceAttributes(request.toString()))

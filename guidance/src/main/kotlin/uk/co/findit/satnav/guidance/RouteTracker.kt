@@ -70,7 +70,7 @@ internal class RouteTracker(private val route: GuidanceRoute, private val starte
      */
     fun update(fix: Fix, speedMps: Double, courseDeg: Double?, legEndM: Double = Double.MAX_VALUE, onLane: Boolean = false, strayed: Boolean = false): Left? {
         val left = check(fix, speedMps, courseDeg, legEndM, onLane, strayed)
-        val along = sure && speedMps > 2 && courseDeg != null && missedFork == null && forkLeft == null
+        val along = sure && speedMps > route.surelyMps && courseDeg != null && missedFork == null && forkLeft == null
         if (!along || gapped) alongSince = null
         if (along && alongSince == null) alongSince = fix.elapsedMillis
         // Three positions of a usual receiver.
@@ -91,7 +91,7 @@ internal class RouteTracker(private val route: GuidanceRoute, private val starte
             shift.clear()
         }
         lastMs = ms
-        val going = courseDeg.takeIf { speedMps > 2 }
+        val going = courseDeg.takeIf { speedMps > route.surelyMps }
         val travelled = speedMps * dt
         val expected = alongM + travelled
         val slack = if (gap) 500 + travelled else 150.0

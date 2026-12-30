@@ -140,7 +140,8 @@ internal class LegPlanner(
         if (aroundSlow) {
             // Roughly when each would be reached.
             val slow = rules.live?.slow.orEmpty().filter { it.activeAt(localAfter(depart, Flat.metres(from, it.at) / 20)) }
-            if (slow.isNotEmpty()) request.put("linear_cost_factors", JSONArray(slow.flatMap { Requests.slower(it) }))
+            val pieces = slow.flatMap { Requests.slower(it) } + rules.live?.queues().orEmpty().map { (line, factor) -> Requests.slower(line, factor) }
+            if (pieces.isNotEmpty()) request.put("linear_cost_factors", JSONArray(pieces))
         }
         target?.let { request.getJSONArray("locations").put(1, it) }
         val route = Route.parse(engine.route(request.toString()))
@@ -153,7 +154,7 @@ internal class LegPlanner(
         val leg = route.legs[0]
         driven = roads.walkLeg(leg.points) ?: throw LegFailed(FailReason.NOT_CHECKED, "the roads of this route could not be checked")
         val real = leg.driven(driven, RealTimes.lost(leg.points, driven, truck, cruiseMph))
-        return Route(listOf(real.slowedBy(Slowdowns.lost(real, rules.live?.slow.orEmpty(), depart))), route.warnings)
+        return Route(listOf(real.slowedBy(Slowdowns.lost(real, rules.live, depart))), route.warnings)
     }
 
     private fun placed(s: Stretch): Boolean = book.place(s) { roads.find(it) }

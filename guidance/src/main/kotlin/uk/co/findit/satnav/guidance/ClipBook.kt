@@ -10,11 +10,21 @@ class Sound(val samples: FloatArray, val rate: Int) {
 }
 
 /**
- * The ready-made clips of one voice: "lily.tsv" (key, byte where it begins, number of samples) and "lily.bin", in IMA
- * ADPCM: a quarter of the size, and decoded in a millisecond without asking anything of the device.
+ * The ready-made clips of one voice: "lily.tsv" (key, byte where it begins, number of samples) and "lily.bin". Two forms:
+ *
+ * 1: IMA ADPCM, a quarter of the size, decoded in a millisecond without asking anything of the device.
+ * 2: Opus, a quarter of that again. Each clip is a row of packets, each with its length before it in two
+ *    bytes; the list has the bytes of each clip as well, and at its top the samples at 48 kHz that come before the sound.
  */
-class ClipBook(private val sound: File, index: File) {
-    private class Place(val from: Long, val samples: Int)
+class ClipBook(private val sound: File, index: File, private val unpacker: Unpacker? = null) {
+    /** Opus into sound: [samples] at [rate], without the first [skip] at 48 kHz. Throws an [IOException] when it can't. */
+    fun interface Unpacker {
+        fun unpack(packets: List<ByteArray>, skip: Int, samples: Int, rate: Int): FloatArray
+    }
+
+    private class Place(val from: Long, val samples: Int, val bytes: Int)
+    private val opus: Boolean
+    private val skip: Int
 
     private val places = HashMap<String, Place>()
     val rate: Int
@@ -24,15 +34,18 @@ class ClipBook(private val sound: File, index: File) {
     init {
         val lines = index.readLines()
         val head = lines.firstOrNull()?.split('\t').orEmpty()
-        if (head.size != 3 || head[0] != "FindIt clips 1") throw IOException("${index.name} is not a list of clips")
+        opus = head.size == 4 && head[0] == "FindIt clips 2"
+        if (!opus && (head.size != 3 || head[0] != "FindIt clips 1")) throw IOException("${index.name} is not a list of clips")
+        skip = if (opus) head[3].toInt() else 0
         rate = head[1].toInt()
         gain = head[2].toFloat()
         val length = sound.length()
         for (line in lines.drop(1)) {
             if (line.isEmpty()) continue
-            val (key, from, samples) = line.split('\t')
-            val place = Place(from.toLong(), samples.toInt())
-            if (place.samples <= 0 || place.from < 0 || place.from + (place.samples + 1) / 2 > length) throw IOException("${sound.name} is not complete")
+            val parts = line.split('\t')
+            val (key, from, samples) = parts
+            val place = Place(from.toLong(), samples.toInt(), if (opus) parts[3].toInt() else (samples.toInt() + 1) / 2)
+            if (place.samples <= 0 || place.from < 0 || place.bytes <= 0 || place.from + place.bytes > length) throw IOException("${sound.name} is not complete")
             places[key] = place
         }
     }
@@ -43,12 +56,13 @@ class ClipBook(private val sound: File, index: File) {
 
     fun read(key: String): FloatArray? {
         val place = places[key] ?: return null
-        val bytes = ByteArray((place.samples + 1) / 2)
+        val bytes = ByteArray(place.bytes)
         RandomAccessFile(sound, "r").use {
             it.seek(place.from)
             it.readFully(bytes)
         }
-        return decode(bytes, place.samples)
+        if (!opus) return decode(bytes, place.samples)
+        return (unpacker ?: throw IOException("no decoder for ${sound.name}")).unpack(packets(bytes), skip, place.samples, rate)
     }
 
     companion object {
@@ -58,6 +72,16 @@ class ClipBook(private val sound: File, index: File) {
             4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
         )
         private val MOVES = intArrayOf(-1, -1, -1, -1, 2, 4, 6, 8)
+
+        fun packets(bytes: ByteArray): List<ByteArray> = buildList {
+            var at = 0
+            while (at < bytes.size) {
+                val n = if (at + 2 <= bytes.size) (bytes[at].toInt() and 0xff shl 8) or (bytes[at + 1].toInt() and 0xff) else 0
+                if (n == 0 || at + 2 + n > bytes.size) throw IOException("a broken clip")
+                add(bytes.copyOfRange(at + 2, at + 2 + n))
+                at += 2 + n
+            }
+        }
 
         /** Four bits a sample, the lower half of each byte first. */
         fun decode(bytes: ByteArray, samples: Int): FloatArray {

@@ -69,6 +69,7 @@ class TalkModel(context: Context, private val scope: CoroutineScope, private val
 
     /** Only with the app on the screen: the microphone is never open unseen. */
     fun listen(on: Boolean) {
+        listening = on
         if (on) {
             // The first time takes a moment, so not only when it is wanted.
             scope.launch { app.words(); kinds = app.step { it.likelyKinds() }.orEmpty() }
@@ -83,6 +84,49 @@ class TalkModel(context: Context, private val scope: CoroutineScope, private val
         if (talk?.isActive != true) return
         talk?.cancel()
         app.hush()
+    }
+
+    private var listening = false
+
+    /**
+     * Asks something the driver hasn't asked for. [answered] gets true or false, or null when there was no clear answer; nothing
+     * when something is pressed first. False: it can't listen now, and nothing has been said.
+     */
+    fun offer(question: String, answered: (Boolean?) -> Unit): Boolean {
+        if (!listening || !ears.allowed || trouble != null || talk?.isActive == true || app.busy) return false
+        talk = scope.launch {
+            ears.deaf = true // to its own voice, for the wake word
+            val yes = try {
+                unasked(question)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Talk: failed", e)
+                null
+            } finally {
+                ears.deaf = false
+            }
+            app.hush()
+            answered(yes)
+        }
+        return true
+    }
+
+    /** Whoever says nothing is left alone: it isn't asked again. */
+    private suspend fun unasked(question: String): Boolean? {
+        say(question)
+        repeat(2) { again ->
+            val text = hear(YES_NO)
+            if (text.isEmpty()) return null
+            when (SpokenCommand.parse(listOf(text), app.words()).intent) {
+                SpokenIntent.YES -> return true
+                SpokenIntent.NO, SpokenIntent.CANCEL -> return false
+                else -> Unit
+            }
+            if (SearchText.fold(text).split(' ')[0] in NOES) return false
+            if (again == 0) say(YES_OR_NO)
+        }
+        return null
     }
 
     private fun woken() {

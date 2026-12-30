@@ -6,7 +6,6 @@ import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import uk.co.findit.satnav.core.BuildLabel
 
 /** Installed map data as a package for another device: the manifest needs a checksum of each file, and those are kept in [cache]. */
 class MapsForSending(private val cache: File) {
@@ -61,15 +60,5 @@ class MapsForSending(private val cache: File) {
             }
         }
         return d.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    companion object {
-        /** Which of [mine] (part to build) the other device lacks, or has older. [theirs]: what it told of itself. */
-        fun newFor(theirs: JSONObject, mine: Map<String, String>): Set<String> = mine.filter { (id, build) ->
-            val other = theirs.optJSONObject("parts")?.optString(id).orEmpty()
-            other.isEmpty() || BuildLabel.key(build) > BuildLabel.key(other)
-        }.keys
-
-        fun has(mine: Map<String, String>): JSONObject = JSONObject().put("parts", JSONObject(mine))
     }
 }
