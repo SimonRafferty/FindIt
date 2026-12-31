@@ -60,12 +60,14 @@ They are off at first: switch them on in **Settings, Green lanes**. The map then
 
 If you have another device with FindIt on it, it can send you the maps directly over Wi-Fi instead: **Settings, Import and share**.
 
+**Updates:** open **Settings, Import and share** with an internet connection. If there is a newer FindIt, a button **Update available** appears beside **Send**: press it, and confirm when Android asks.
+FindIt looks for a new version only when you open that page. Versions before 0.27.11 don't have the button: install the newer one by hand, as above.
 A new version installs over the old one and keeps your maps and settings.
 
 ## First steps
 
 - **Vehicle:** it starts as an ordinary car. For anything bigger, open the vehicle page and enter its sizes and weight.
-- **Bicycle or walking:** add it as another vehicle, and choose it when you set off. Quiet routes prefer cycle paths and small roads, direct routes the shorter way. Road closures and limits aren't checked for these, so switch back before you drive.
+- **Bicycle or walking:** add it as another vehicle, and choose it when you set off. Quiet routes prefer cycle paths and small roads, direct routes the shorter way. On foot it is always the shortest way. Road closures and limits aren't checked for these, so switch back before you drive.
 - **Voice:** Settings, Guidance has the nine voices. Press **Hear it** to compare them.
 - **Go somewhere:** press **New**, then **Search**, and type a place, a postcode or a name such as "Tesco Taunton".
 - **Settings, Online:** closures and fuel prices. National Highways and the government's Fuel Finder each want a free key of your own.

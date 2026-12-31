@@ -126,7 +126,9 @@ class MapCamera {
     private var pinched = 0.0
     var density = 1f
     private var looking = false
-    /** The user has moved the map (only possible when stopped). */
+    /** The zoom, without a pinch, when the user began to move the map: it stays, and so does the way it is turned. */
+    private var heldZoom = 0.0
+    /** The user has moved the map. */
     var panned by mutableStateOf(false)
         private set
     var adjusted by mutableStateOf(false)
@@ -150,6 +152,7 @@ class MapCamera {
 
     fun pan(dx: Float, dy: Float) {
         map?.scrollBy(dx, dy, 0)
+        if (!panned) heldZoom = zoom - pinched
         panned = true
         touch()
     }
@@ -177,14 +180,13 @@ class MapCamera {
             at = null
         }
         wish.look?.let { return lookAt(m, it, wish) }
-        if (panned && wish.moving) recentre()
         val target = wish.at ?: home
         val old = at
         // Far away: jump. Near: glide. The position itself already moves smoothly, so stay close behind it.
         val ease = if (old == null || Geo.distanceMetres(old, target) > 500) 1.0 else 1 - exp(-seconds * 7)
         val next = if (old == null) target else LatLon(old.lat + (target.lat - old.lat) * ease, old.lon + (target.lon - old.lon) * ease)
-        val turn = Geo.relativeDegrees(wish.headingDeg, bearing)
-        val auto = (if (wish.at == null) HOME_ZOOM else wish.zoom) + pinched
+        val turn = if (panned) 0.0 else Geo.relativeDegrees(wish.headingDeg, bearing)
+        val auto = (if (panned) heldZoom else if (wish.at == null) HOME_ZOOM else wish.zoom) + pinched
         val slow = if (old == null) 1.0 else 1 - exp(-seconds * 1.5)
         val quick = if (old == null) 1.0 else 1 - exp(-seconds * 6)
         bearing = Geo.normalise(bearing + turn * (if (old == null) 1.0 else 1 - exp(-seconds * 6)))

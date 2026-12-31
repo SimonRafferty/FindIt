@@ -1,5 +1,6 @@
 package uk.co.findit.satnav.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
+import uk.co.findit.satnav.BuildInfo
 import uk.co.findit.satnav.FindItViewModel
 import uk.co.findit.satnav.LanePage
 import uk.co.findit.satnav.Screen
@@ -513,7 +515,7 @@ fun ShareRows(model: FindItViewModel) {
     ImportRows(model)
     DownloadRow(model)
     ShareRow("Share with nearby devices", if (model.nearbyGoing) "An import from another device is under way." else "Send or receive maps, lanes, keys and favourites, straight from one FindIt to another.", "Share") { model.openNearby() }
-    ShareRow("Share FindIt app", "Use Android Quick Share to share the app", "Send", enabled = TrailsModel.SHARE_APP) { model.trails.shareApp() }
+    AppRow(model)
     ShareRow(
         "Files on this device", if (waiting.isNotEmpty()) "New from the computer: ${waiting.joinToString(", ")}" else "From a computer, a USB stick, WhatsApp or another app.",
         "Show", urge = waiting.isNotEmpty(),
@@ -522,8 +524,35 @@ fun ShareRows(model: FindItViewModel) {
     InstalledRows(model)
 }
 
+/** The app itself: to send, and, when there is a newer one, to update. That is looked for each time this page is opened, and said nowhere else. */
 @Composable
-private fun ShareRow(title: String, note: String, button: String, enabled: Boolean = true, urge: Boolean = false, onClick: () -> Unit) {
+private fun AppRow(model: FindItViewModel) {
+    val update = model.appUpdate
+    LaunchedEffect(Unit) { update.look(SystemClock.elapsedRealtime()) }
+    val new = update.newer
+    val done = update.progress
+    val note = when {
+        new == null -> null
+        done != null -> "Downloading FindIt ${new.version}: ${size(done)} of ${size(new.bytes)}"
+        update.state != null -> update.state
+        update.ready -> "FindIt ${new.version} is here, not installed yet. Your maps and settings stay."
+        else -> "FindIt ${new.version} is available, this is ${BuildInfo.VERSION}. ${size(new.bytes)} to download" + if (model.online.metered() == true) ": this connection may charge for it." else ". FindIt closes when it is installed: open it again."
+    }
+    ShareRow(
+        "Share FindIt app", "Use Android Quick Share to share the app" + note?.let { "\n$it" }.orEmpty(), "Send", enabled = TrailsModel.SHARE_APP,
+        more = if (new == null) null else ({
+            val wide = Modifier.width(150.dp)
+            when {
+                done != null -> BigButton("Stop", wide) { update.stop() }
+                else -> BigButton("Update available", wide, selected = true) { update.update() }
+            }
+        }),
+    ) { model.trails.shareApp() }
+}
+
+/** [more]: another button, to the right of the first. */
+@Composable
+private fun ShareRow(title: String, note: String, button: String, enabled: Boolean = true, urge: Boolean = false, more: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
         val words = @Composable { modifier: Modifier ->
             Column(modifier) {
@@ -531,7 +560,12 @@ private fun ShareRow(title: String, note: String, button: String, enabled: Boole
                 Note(note)
             }
         }
-        val buttons = @Composable { modifier: Modifier -> BigButton(button, modifier.width(112.dp), selected = urge, enabled = enabled, onClick = onClick) }
+        val buttons = @Composable { modifier: Modifier ->
+            Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                BigButton(button, Modifier.width(112.dp), selected = urge, enabled = enabled, onClick = onClick)
+                more?.invoke()
+            }
+        }
         if (maxWidth > 520.dp) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             words(Modifier.weight(1f))
             buttons(Modifier)

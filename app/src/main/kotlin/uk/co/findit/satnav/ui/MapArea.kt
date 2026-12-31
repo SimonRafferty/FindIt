@@ -85,7 +85,7 @@ fun belowVehicle(u: Float, towing: Boolean, label: Boolean, pxPerMm: Float, dens
 
 /** Whether what lies at the bottom of the map is too wide to stay beside the vehicle: see BottomOfMap in [MapOverlay]. */
 fun labelUnderVehicle(model: FindItViewModel): Boolean = with(model) {
-    trip.working != null || trip.active != null && guide.shown.offRoute && !trip.replanning && (trip.lost || motion != MotionState.MOVING)
+    trip.working != null || trip.active != null && guide.shown.offRoute && !trip.replanning && (trip.lost || !driving)
 }
 
 /** A step farther away than this isn't the junction being shown. */
@@ -110,7 +110,7 @@ fun MapLayer(model: FindItViewModel, camera: MapCamera, frame: MapFrame, modifie
         // At a junction: from above, and near enough to see how it goes.
         if (close && step != null) AutoZoom.junction(guided.stepM, step.doneM - step.atM + 40)
         else if (close) camera.closeZoom else AutoZoom.approaching(speed, guided.stepM.takeIf { step != null && moving }),
-        model.settings.tilted && !close, frame, moving,
+        if (close) model.tiltedHere == true else model.settings.tilted, frame, moving,
         look = lane?.let { p -> Shapes.box(p.lines) }, quick = close,
     )
     val unit = model.settings.distanceUnit
@@ -152,8 +152,7 @@ fun MapLayer(model: FindItViewModel, camera: MapCamera, frame: MapFrame, modifie
 }
 
 /**
- * The map's gestures with one finger (plan §6b): double tap for the panel; and, only when stopped,
- * dragging and a long press. A single tap does nothing. Those with two fingers are in [MapFingers].
+ * The map's gestures with one finger (plan §6b): double tap for the panel, dragging, also on the move, and, only when stopped, a long press. A single tap does nothing. Those with two fingers are in [MapFingers].
  */
 @Composable
 private fun Modifier.mapGestures(model: FindItViewModel, camera: MapCamera): Modifier {
@@ -202,7 +201,7 @@ private fun Modifier.mapGestures(model: FindItViewModel, camera: MapCamera): Mod
                 if (pressed.isEmpty()) break
                 if (pressed.size >= 2) {
                     two = true
-                } else if (dragging && !two && pressed[0].id == finger && pressed[0].positionChanged() && latest.canChange) {
+                } else if (dragging && !two && pressed[0].id == finger && pressed[0].positionChanged()) {
                     val by = pressed[0].position - pressed[0].previousPosition
                     camera.pan(by.x, by.y)
                 }
@@ -224,7 +223,7 @@ fun MapOverlay(model: FindItViewModel, camera: MapCamera, hasLocation: Boolean, 
     val w = frame.right - frame.left
     val h = frame.bottom - frame.top
     val u = minOf(w / 600f, h / 496f).coerceIn(0.6f, 4f)
-    val stopped = model.motion != MotionState.MOVING
+    val stopped = !model.driving
     // Upright, one place's page leaves too little map for New and the settings as well: a warning would lie on the vehicle.
     val extras = stopped && !(upright && model.onePlaceOpen)
     val trip = model.trip

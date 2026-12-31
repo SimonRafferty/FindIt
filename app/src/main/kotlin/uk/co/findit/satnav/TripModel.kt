@@ -916,7 +916,7 @@ class TripModel(
                     }
                     // Every attempt keeps to the same limits, closures and orders, and to what the driver has agreed to pass.
                     request.choose { way ->
-                        val trip = base.copy(stops = stops, heading = way.headingDeg, exclusions = way.exclusions, mayTurn = way.mayTurnRound)
+                        val trip = base.copy(stops = stops, heading = way.headingDeg, exclusions = way.exclusions, mayTurn = way.mayTurnRound, footpaths = request.reason == Reason.LEFT_ROUTE)
                         val got = planner.planOpening(lead?.before(trip) ?: trip, shortOnes(a.stops.drop(request.firstStop)))
                         if (got is PlanResult.Unreachable) {
                             shutAhead = shutAhead || got.shutAhead
@@ -1106,13 +1106,6 @@ class TripModel(
         if (saidLow?.let { it.first == limit.key && now - it.second < NarrowRoads.AGAIN_MS } == true) return
         saidLow = limit.key to now
         announce("${RoadProblem.here(ProblemAhead(RecordKind.LIMIT, limit.dimension, limit.limit, limit.road, 0.0, limit.at, limit.key))} ${Fixed.TURN_ROUND}")
-    }
-
-    /** Parked, or given up, with the app out of sight: guidance ends, and Resume takes it up again. */
-    fun pause() {
-        if (active == null) return
-        stopWorking()
-        stopFollowing()
     }
 
     /** The request being worked out: guidance waits until it is answered. */
@@ -1586,7 +1579,7 @@ class TripModel(
     // ---- when there is no way there ----
 
     private fun unreachable(s: Stuck) {
-        val moving = now().motion == MotionState.MOVING
+        val moving = now().run { motion == MotionState.MOVING && vehicle?.baseType?.motor != false }
         // For a lane there is nothing to choose: near it, or a car park, is no use. The same when there is no road on from its end.
         val at = s.stops.getOrNull(s.at)?.takeIf { !s.atStart }
         val lane = at?.lane ?: s.stops.getOrNull(s.at - 1)?.lane?.takeIf { it.isEnd && !s.atStart }

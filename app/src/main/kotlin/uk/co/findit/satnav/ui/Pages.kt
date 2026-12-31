@@ -447,7 +447,7 @@ private fun KeyRow(model: FindItViewModel, key: OnlineModel.Key) {
 private fun Privacy(model: FindItViewModel) {
     // The second press does it.
     var sure by remember { mutableStateOf<String?>(null) }
-    Setting("Everything stays on this device", "When there is a connection, FindIt fetches the lists of closures and fuel prices chosen in Online, always for the whole country or region: no request holds your position, your route or anything about this device or you. The services see your internet address, and a key identifies you to the service that gave it. Where you have been is not recorded, except for the lists below, and drives if you turn on recording in Guidance${if (model.settings.recordDrives) " (it is on now)" else ""}.") {}
+    Setting("Everything stays on this device", "When there is a connection, FindIt fetches the lists of closures and fuel prices chosen in Online, always for the whole country or region. When you open Import and share, it asks GitHub for the newest version of FindIt. No request holds your position, your route or anything about this device or you. The services see your internet address, and a key identifies you to the service that gave it. Where you have been is not recorded, except for the lists below, and drives if you turn on recording in Guidance${if (model.settings.recordDrives) " (it is on now)" else ""}.") {}
     Setting("Previous destinations: ${model.trip.recents.size}") {
         BigButton(if (sure == "recent") "Press again to clear" else "Clear previous destinations", enabled = model.trip.recents.isNotEmpty()) {
             if (sure == "recent") model.trip.forgetAll()

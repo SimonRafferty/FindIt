@@ -20,6 +20,16 @@ class Phrases(private val unit: DistanceUnit = DistanceUnit.MILES) {
         return "$where$after.$lanes"
     }
 
+    /**
+     * On a new route, with the next turn still far off: "Continue on Mill Lane, then in half a mile, turn right onto High
+     * Street." [on]: the road it is on, if that has a name. [step]: null when it is too far off to be worth saying.
+     */
+    fun onward(on: RoadName?, step: Step?, metres: Double): String =
+        (staying(on) ?: "Keep straight on") + step?.let { ", then in ${distance(metres)}, ${instruction(it)}" }.orEmpty() + "."
+
+    /** The part of [onward] that has to be made on the spot. */
+    fun staying(on: RoadName?): String? = road(on)?.let { "Continue on ${article(on!!)}$it" }
+
     /** At the turn itself, in voice-only mode. */
     fun now(step: Step): String = short(step).replaceFirstChar { it.uppercase() } + "."
 

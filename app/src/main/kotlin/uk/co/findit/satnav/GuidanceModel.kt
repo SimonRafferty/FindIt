@@ -60,7 +60,7 @@ class GuidanceModel(context: Context, private val scope: CoroutineScope, private
 
     lateinit var route: Route
     private val speaker = Speaker(context)
-    private val guidance = Guidance(speechSeconds = { speaker.seconds(it) ?: SpeechScheduler.estimate(it) })
+    private val guidance = Guidance(speechSeconds = { speaker.seconds(it) ?: SpeechScheduler.estimate(it) }, ready = { speaker.seconds(it) != null })
     private val sensors = Sensors(context, guidance::onGyro, { if (state.position != null) guidance.onCompass(it) }, { state.position })
 
     /** Exact, and new several times a second while moving: for the map's camera only. */

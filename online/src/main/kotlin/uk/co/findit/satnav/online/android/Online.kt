@@ -17,6 +17,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import uk.co.findit.satnav.core.DataInstaller
+import uk.co.findit.satnav.online.AppReleases
 import uk.co.findit.satnav.online.ClosureUpdates
 import uk.co.findit.satnav.online.DataUpdates
 import uk.co.findit.satnav.online.Feed
@@ -108,6 +109,7 @@ class Online(context: Context, installer: DataInstaller, downloads: DataInstalle
     /** On threads of its own: a route being planned waits for it. */
     val flow = FlowSpeeds(File(folder, "tomtom-count.json"), http, keys, schedule, Executors.newFixedThreadPool(6) { Thread(it, "flow").apply { isDaemon = true } })
     val fuel = FuelPrices(File(folder, "fuel"), http, keys, schedule)
+    val app = AppReleases(http, GithubRanges())
     // These two ask nothing of anyone until they are told to. The app uses [data] only: it brings the closures too.
     val closures = ClosureUpdates(installer, File(folder, "closures"), http, schedule)
     val data = DataUpdates(downloads, File(folder, "data").apply { mkdirs() }, http, GithubRanges(), schedule, freeBytes)

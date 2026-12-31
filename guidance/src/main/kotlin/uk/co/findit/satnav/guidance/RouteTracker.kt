@@ -96,7 +96,7 @@ internal class RouteTracker(private val route: GuidanceRoute, private val starte
         val expected = alongM + travelled
         val slack = if (gap) 500 + travelled else 150.0
         var best = search(fix.position, going, alongM - 60 - (if (gap) travelled / 2 else 0.0), expected + travelled + slack, expected)
-        if (best.second > 35) {
+        if (best.second > route.leaveM) {
             // Perhaps it has rejoined farther on (or the route began behind it).
             val elsewhere = search(fix.position, going, if (joined) minOf(alongM, legEndM, if (strayed) lastSureM else alongM) else 0.0, legEndM, null)
             if (elsewhere.second < 15 && (going == null || Flat.angle(going, route.headingAt(elsewhere.first)) < 40)) best = elsewhere
@@ -118,10 +118,10 @@ internal class RouteTracker(private val route: GuidanceRoute, private val starte
         if (trail.size > 600) trail.removeAt(1)
 
         if (speedMps < 0.8 || onLane) return null
-        if (!joined && (startedAt == null || Flat.metres(startedAt, fix.position) < NOT_JOINED_M)) return null
+        if (!joined && (startedAt == null || Flat.metres(startedAt, fix.position) < route.freeStartM)) return null
 
         // Too far from the line.
-        if (offM > maxOf(35.0, minOf(accuracy * 1.5, 60.0))) {
+        if (offM > maxOf(route.leaveM, minOf(accuracy * 1.5, 60.0))) {
             offFixes++
             val since = offSince ?: ms.also { offSince = it }
             if (offFixes >= 3 && ms - since >= 2000 && ms >= doubtUntil) return Left.OFF
@@ -218,7 +218,5 @@ internal class RouteTracker(private val route: GuidanceRoute, private val starte
         const val BACK_MS = 1900L
         const val FORK_M = 600.0
         val FORKS = setOf(TurnKind.EXIT_LEFT, TurnKind.EXIT_RIGHT, TurnKind.KEEP_LEFT, TurnKind.KEEP_RIGHT, TurnKind.KEEP_AHEAD, TurnKind.SLIGHT_LEFT, TurnKind.SLIGHT_RIGHT)
-        /** From the start it may leave a car park any way it likes for this far. */
-        const val NOT_JOINED_M = 150.0
     }
 }

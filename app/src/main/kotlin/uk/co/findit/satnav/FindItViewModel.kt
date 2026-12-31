@@ -136,6 +136,9 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** The user has touched the screen at this junction: then what they do there stays in view. */
     private var touchedHere by mutableStateOf(false)
+    /** A junction is shown from above, unless the user swipes for 3D there: until it is passed. */
+    var tiltedHere by mutableStateOf<Boolean?>(null)
+        private set
     /** The list is put aside while the map shows a junction close up. */
     val panelShown: Boolean get() = panelOpen && (!guide.atJunction || touchedHere || trails.page != null || trip.parkingOpen)
     var category by mutableStateOf(Category.FUEL)
@@ -216,10 +219,6 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     private var serving = false
     private var hasGpsPermission = false
     private var followedMs = 0L
-    /** When the vehicle last went faster than anyone walks, or the app was last looked at. */
-    private var droveAt = 0L
-    /** Guidance was ended because the vehicle stood still for long. */
-    private var paused = false
     private var tickJob: Job? = null
     private val fixTimes = ArrayDeque<Long>()
     /** Positions a second from the GPS, over the last ten seconds. */
@@ -376,8 +375,6 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         listenIfWanted()
         if (running) return
         running = true
-        if (paused) tell("Guidance stopped while the vehicle was parked. Press Resume to go on.")
-        paused = false
         trails.start(hasGpsPermission)
         tickJob?.cancel()
         tickJob = viewModelScope.launch {
@@ -405,15 +402,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         searchAgain = false
         if (!testPosition) fix?.let { store.lastPosition = it.position }
         guide.keepTimes()
-        droveAt = SystemClock.elapsedRealtime()
         if (trip.active == null) halt()
-    }
-
-    /** Out of sight and not driven for a while: parked, or given up. GPS must not run on for hours. */
-    private fun parkedLong(now: Long): Boolean {
-        if (visible || trip.active == null) return false
-        val near = (trip.progress?.remainingM ?: Double.MAX_VALUE) < NEAR_END_M
-        return now - droveAt > if (near) PARKED_NEAR_MS else PARKED_MS
     }
 
     private fun halt() {
@@ -479,7 +468,6 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         motionTracker.update(new)
         // Some receivers don't say how fast they go: then it is taken from the positions. Looking ahead depends on it.
         fix = if (new.speedMps != null) new else new.copy(speedMps = motionTracker.speedMps)
-        if ((new.speedMps ?: 0.0) > DRIVING_MPS) droveAt = new.elapsedMillis
         fixTimes.addLast(new.elapsedMillis)
         while (new.elapsedMillis - fixTimes.first() > 10_000) fixTimes.removeFirst()
         guide.onFix(new)
@@ -500,7 +488,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         heading = guide.sureHeading?.takeIf { motion != MotionState.UNKNOWN || guide.state.estimating }
         speed = motionTracker.speedMps
         followPlanning()
-        if (motion != MotionState.MOVING) return
+        if (!driving) return
         // A question the route doesn't need is answered with Cancel, and its keyboard goes too. Choices about the
         // route itself move to a strip under the map: see ui/Dialogs.kt.
         if (planning.ask != null) planning.dismiss()
@@ -516,7 +504,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     /** Moving pauses planning; stopping brings it back as it was. Only once it is known to have stopped. */
     private fun followPlanning() {
         if (planning.pause.draft == null || motion == MotionState.UNKNOWN) return
-        val show = planning.update(motion == MotionState.MOVING, SystemClock.elapsedRealtime())
+        val show = planning.update(driving, SystemClock.elapsedRealtime())
         if (show && screen == Screen.MAIN) screen = Screen.PLANNING
     }
 
@@ -594,12 +582,11 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
         fix?.let { gpsLost = now - it.elapsedMillis > 5000 }
-        if (!guide.atJunction) touchedHere = false
-        gpsRate = if (fixTimes.size < 2 || gpsLost) null else (fixTimes.size - 1) * 1000.0 / (fixTimes.last() - fixTimes.first()).coerceAtLeast(1)
-        if (parkedLong(now)) {
-            trip.pause()
-            paused = true
+        if (!guide.atJunction) {
+            touchedHere = false
+            tiltedHere = null
         }
+        gpsRate = if (fixTimes.size < 2 || gpsLost) null else (fixTimes.size - 1) * 1000.0 / (fixTimes.last() - fixTimes.first()).coerceAtLeast(1)
         if (trip.active != null) followedMs = now
         // Only started from the screen, as Android demands; ended once "You have arrived" has been said.
         if (visible && trip.active != null && hasGpsPermission) serve(true)
@@ -620,7 +607,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         roadsNeeded = trip.active != null || trip.working != null || screen == Screen.PLANNING
         updates.tick(now, idle = !roadsNeeded && !importing)
         trails.tick(now, canChange, visible) {
-            if (motion == MotionState.STOPPED && screen == Screen.MAIN) {
+            if ((motion == MotionState.STOPPED || vehicle?.baseType?.motor == false) && screen == Screen.MAIN) {
                 behind = Screen.MAIN
                 screen = Screen.TRAILS
             }
@@ -1071,13 +1058,16 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         if (routeChanged) trip.replan()
     }
 
-    /** Parked, as far as anybody can tell. */
-    val canChange: Boolean get() = !mayBeMoving
+    /** A motor vehicle on the move. On a bicycle or on foot nothing is ever shut off. */
+    val driving: Boolean get() = motion == MotionState.MOVING && vehicle?.baseType?.motor != false
+
+    /** Parked, as far as anybody can tell, or not in a motor vehicle. */
+    val canChange: Boolean get() = !mayBeMoving || vehicle?.baseType?.motor == false
 
     fun open(target: Screen) {
         when {
             // In a tunnel whoever is on one of these screens already may go on.
-            motion == MotionState.MOVING || screen == Screen.MAIN && !canChange ->
+            driving || screen == Screen.MAIN && !canChange ->
                 showMessage(
                     when (target) {
                         Screen.SETTINGS -> "Stop to change settings"
@@ -1386,6 +1376,9 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         if (!importing) importState = null
     }
 
+    /** A newer FindIt itself. */
+    val appUpdate: AppUpdateModel by lazy { AppUpdateModel(app, viewModelScope, online) { visible && screen == Screen.SETTINGS } }
+
     /** New data by internet. Does nothing at all unless the build says so. */
     val updates: UpdatesModel = UpdatesModel(viewModelScope, data, online, store, { localNow().toLocalDate() }, { Instant.ofEpochMilli(nowUtcMillis()) }, { !roadsNeeded }, { reopened(it) }, { part ->
         reopened(part)
@@ -1470,6 +1463,7 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
     fun localTime(): LocalDateTime = localNow()
 
     fun setTilt(tilted: Boolean) {
+        if (guide.atJunction) tiltedHere = tilted
         if (tilted != settings.tilted) update(settings.copy(tilted = tilted))
     }
 
@@ -1489,11 +1483,6 @@ class FindItViewModel(app: Application) : AndroidViewModel(app) {
         const val GUIDE_MS = 130L
         /** While one of these is open the connection to a nearby device stays. */
         val NEARBY_SCREENS = setOf(Screen.NEARBY, Screen.TRAILS, Screen.TOUR)
-        /** 9 mph: nobody walks that fast. */
-        const val DRIVING_MPS = 4.0
-        const val NEAR_END_M = 300.0
-        const val PARKED_NEAR_MS = 300_000L
-        const val PARKED_MS = 1_800_000L
         const val LAST_WORDS_MS = 10_000L
         const val BAR_TIMEOUT_MS = 60_000L
         const val DETAILS_TIMEOUT_MS = 10_000L

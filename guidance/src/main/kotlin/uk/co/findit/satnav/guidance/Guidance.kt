@@ -77,6 +77,8 @@ class Guidance(
     private val typical: TypicalSpeeds? = null,
     /** Seconds the voice takes for a text; the default reckons 2.5 words a second. */
     speechSeconds: (String) -> Double = SpeechScheduler::estimate,
+    /** Can the voice say this at once, names and all? */
+    private val ready: (String) -> Boolean = { true },
 ) {
     var mode = SoundMode.CHIMES_AND_VOICE
     var muted = false
@@ -126,6 +128,7 @@ class Guidance(
     private var guessed = false
     private var tripFrom: LatLon? = null
     private var underWay = false
+    private val leaveM: Double get() = route?.leaveM ?: 35.0
     private val nearness: Double get() = route?.nearness ?: 1.0
     /** Slower than this, m/s, the vehicle hardly moves. */
     private val leastMps: Double get() = if (nearness < 0.5) 0.5 else 1.0
@@ -141,6 +144,8 @@ class Guidance(
     /** Answers in a row that came too late to be of use. */
     private var again = 0
     private var saidTurnMs: Long? = null
+    /** Since when it is to be said how the new route goes on, after the vehicle has left the old one: see [onward]. */
+    private var onwardMs: Long? = null
     private val askedSkip = HashSet<Int>()
 
     private var problems: List<RoadProblem> = emptyList()
@@ -274,6 +279,7 @@ class Guidance(
         lastAhead = null
         strayed = false
         awayFromLane = false
+        onwardMs = null
         route = r
         tracker = RouteTracker(r, fix?.position)
         next = 0
@@ -320,8 +326,11 @@ class Guidance(
             return@collect
         }
         again = 0
-        // The driver should not have to know: only a soft chime.
-        if (request.reason == Reason.LEFT_ROUTE) chime(Cue.Chime.SOFT)
+        // A soft chime, and how it goes on from here.
+        if (request.reason == Reason.LEFT_ROUTE) {
+            chime(Cue.Chime.SOFT)
+            if (!turnsRound) onwardMs = nowMs
+        }
         if (problem != null) {
             known.add(problem.id)
             if (underWay) {
@@ -469,7 +478,7 @@ class Guidance(
      * is said again, but never to one that waits in front of it.
      */
     fun onAhead(list: List<ProblemAhead>): List<Cue> = collect {
-        if (onLane || route != null && !arrived && pending == null && !strayed && (tracker?.offM ?: 0.0) <= 35) {
+        if (onLane || route != null && !arrived && pending == null && !strayed && (tracker?.offM ?: 0.0) <= leaveM) {
             lastAhead = null
             return@collect
         }
@@ -557,7 +566,7 @@ class Guidance(
         val left = if (r != null && t != null && !arrived) t.update(f, speed, course, r.reachOf(leg), onLane, strayed) else null
         // On a lane the map's line isn't to be believed: GPS and gyroscope only.
         val road = if (r != null && t != null && t.sure && !onLane) r.headingAt(t.alongM, maxOf(4.0, speed)) else null
-        if (guessed && r != null && t != null && t.offM <= 35) backTo(r, t)
+        if (guessed && r != null && t != null && t.offM <= r.leaveM) backTo(r, t)
         if (strayed && r != null && t != null && t.back) rejoined(r, t)
         heading.fix(f.elapsedMillis, f.position, speed, f.bearingDeg, f.accuracyM, stopped, road)
         if (speed > 2) decisions.at(f.position, course)
@@ -570,7 +579,7 @@ class Guidance(
         if (t.joined || onLane) turningRound = false
         if (left != null) leftRoute(r, t, f, left)
         retryMs?.let {
-            if (nowMs >= it && pending == null && !onLane && (strayed || t.offM > 35) && speed > 1) request(Reason.LEFT_ROUTE, null)
+            if (nowMs >= it && pending == null && !onLane && (strayed || t.offM > r.leaveM) && speed > leastMps) request(Reason.LEFT_ROUTE, null)
         }
         if (nowMs - checkedMs > CHECK_MS) checkProblems()
         guide()
@@ -623,7 +632,7 @@ class Guidance(
         val r = route ?: return 0.0
         val t = tracker!!
         val f = fix ?: return 0.0
-        if (speed < 0.5 || t.offM > 35 || turningRound) return t.alongM
+        if (speed < 0.5 || t.offM > leaveM || turningRound) return t.alongM
         val age = (nowMs - f.elapsedMillis) / 1000.0
         // Without fixes it carries on at the last speed, as far as a long tunnel; never to the end.
         val most = if (estimating) 900.0 else LOST_MS / 1000.0
@@ -637,7 +646,7 @@ class Guidance(
     private fun guide() {
         val r = route
         if (r != null && !arrived && pending == null && onIt) turns(r)
-        val quiet = if (r == null || arrived || pending != null || !onIt || next >= r.steps.size) Double.MAX_VALUE else {
+        val quiet = if (r == null || arrived || pending != null || !onIt || turningRound || next >= r.steps.size) Double.MAX_VALUE else {
             val d = r.steps[next].atM - along()
             // Until the next chime, or until the next instruction has to begin.
             val chime = if (mode.chimes) chimes.nextInM(d, smoothSpeed) else null
@@ -656,7 +665,32 @@ class Guidance(
         return maxOf(usual, 200 * nearness * ChimePoints.scaleAt(smoothSpeed) + (seconds + 1.5) * smoothSpeed)
     }
 
+    /**
+     * After the vehicle has left the route: where the new one goes, unless the next instruction is due anyway. It waits a little for the voice to make the names. True: it has just been put in line.
+     */
+    private fun onward(r: GuidanceRoute, at: Double): Boolean {
+        val since = onwardMs ?: return false
+        val s = r.steps.drop(next).firstOrNull { it.kind != TurnKind.CROSS_ROAD }
+        if (s == null || s in spoken || muted || !mode.voice || onLane || s.atM - at <= talkM(s, null)) {
+            onwardMs = null
+            return false
+        }
+        if (speech.busy(nowMs) || smoothSpeed < leastMps) return false
+        fun text(along: Double, named: Boolean): String {
+            val d = s.atM - along
+            return phrases.onward(if (named) r.nameAt(along + 10) else null, (if (named) s else s.unnamed()).takeIf { d < WORTH_SAYING_M }, d)
+        }
+        if (!ready(text(at, true)) && nowMs - since < NAMES_WAIT_MS) return false
+        onwardMs = null
+        // When its own time comes before this is over, it has been said.
+        if (s.atM - at < talkM(s, null) + speech.duration(text(at, true)) * smoothSpeed) spoken.add(s)
+        speech.offerTurn(nowMs) { if (onIt && r === route && s.atM > along()) along().let { SpeechScheduler.Words(text(it, true), text(it, false)) } else null }
+        return true
+    }
+
     private fun turns(r: GuidanceRoute) {
+        // First it has to turn round: a turn said now would be taken for one ahead.
+        if (turningRound) return
         val at = along()
         while (next < r.steps.size && (at >= r.steps[next].doneM && (r.steps[next].kind != TurnKind.DESTINATION))) {
             next++
@@ -672,6 +706,7 @@ class Guidance(
             chime(if (due == ChimePoints.Due.SINGLE) Cue.Chime.SINGLE else Cue.Chime.DOUBLE)
         }
         lastCall(r, s, d)
+        if (onward(r, at)) return
         if (s in spoken || smoothSpeed < leastMps) return
         var then = followsClosely(r, s)
         if (d > talkM(s, then)) return
@@ -752,7 +787,7 @@ class Guidance(
         val r = route ?: return emptyList()
         if (muted || !mode.voice || arrived || pending != null || !onIt) return emptyList()
         val steps = r.steps.asSequence().drop(next).filter { it !in spoken && it.kind != TurnKind.CROSS_ROAD }.take(most).map { phrases.instruction(it) }
-        return (steps + listOfNotNull(r.endText?.let(Phrases::aloud))).toList()
+        return (listOfNotNull(if (onwardMs != null) phrases.staying(r.nameAt(along() + 10)) else null) + steps + listOfNotNull(r.endText?.let(Phrases::aloud))).toList()
     }
 
     /** The turn after [s], when there won't be time to announce it separately. */
@@ -770,6 +805,7 @@ class Guidance(
         val away = Flat.metres(f.position, r.pointAt(end))
         val near = end - t.alongM
         val last = leg == r.legEnds.lastIndex
+        val c = r.closeness
         val toLane = r.laneOn(leg + 1) != null
         // Driving past the end of a lane isn't driving onto it: the vehicle must be on it, and going its way.
         val going = heading.headingDeg
@@ -779,8 +815,8 @@ class Guidance(
         val reached = if (toLane) laneFixes >= 2 else if (onLane && !last) (near < 15 && t.offM < 60) || near < -30
         // At the end of a last lane, or beyond it, also when GPS was away just there: a lane has no "off the route" to notice it.
         else if (last && onLane) (near < 25 && t.offM < 60) || near < 1 || (stopped && away < 60 && near < 200)
-        else if (last) (near < 25 && t.offM < 40) || (stopped && away < 60 && near < 200)
-        else (t.joined && away < 50 && near < 150) || (stopped && away < 150 && near < 400) || near < -30
+        else if (last) (near < 25 * c && t.offM < 40) || (stopped && away < 60 * c && near < 200 * c)
+        else (t.joined && away < 50 * c && near < 150 * c) || (stopped && away < 150 * c && near < 400 * c) || near < -30 * c
         if (!reached || pending != null) return false
         if (last) {
             arrived = true
@@ -822,7 +858,7 @@ class Guidance(
 
     private fun leftRoute(r: GuidanceRoute, t: RouteTracker, f: Fix, how: RouteTracker.Left) {
         // Parking near the stop isn't leaving the route.
-        val parking = how == RouteTracker.Left.OFF && Flat.metres(f.position, r.pointAt(r.legEnds[leg])) < 100
+        val parking = how == RouteTracker.Left.OFF && Flat.metres(f.position, r.pointAt(r.legEnds[leg])) < r.parkingM
         if (pending != null) {
             if (!parking) strayed = true
             t.reset()
@@ -858,7 +894,7 @@ class Guidance(
         // Closures that are in force on the way stay shut whatever is tried.
         val shut = problem?.let { listOf(Requests.Exclusion(it.middle, it.barredHeadingDeg?.toInt()?.rem(360))) }.orEmpty()
         val here = if (estimating) r.pointAt(at) else f.position
-        val made = ReplanRequest(++requests, reason, here, stop, if (r.turnsAnywhere) listOf(Attempt(null, shut, true)) else decisions.attempts(direction, shut, pendingRemainingS + ReplanRequest.FAR_ROUND_S), problem, facing)
+        val made = ReplanRequest(++requests, reason, here, stop, if (r.turnsAnywhere) ReplanRequest.leadingOn(here, direction ?: facing, shut) else decisions.attempts(direction, shut, pendingRemainingS + ReplanRequest.FAR_ROUND_S), problem, facing, r.goOnS)
         pending = made
         cues.add(Cue.Replan(made))
     }
@@ -894,7 +930,7 @@ class Guidance(
         val utc = utcNow()
         val at = along()
         // Off the route the road ahead is looked at instead: see onAhead.
-        if (pending != null || strayed || (tracker?.offM ?: 0.0) > 35) return
+        if (pending != null || strayed || (tracker?.offM ?: 0.0) > leaveM) return
         for (p in problems) {
             if (p.id in known) continue
             if (!onRoute(p, r, at + 20, utc)) continue
@@ -912,7 +948,7 @@ class Guidance(
         val f = fix
         if (r == null || t == null) return GuidanceState(f?.position, heading.headingDeg, heading.source)
         val at = along()
-        val off = pending != null || strayed || (t.joined && t.offM > 35 && !onLane)
+        val off = pending != null || strayed || (t.joined && t.offM > leaveM && !onLane)
         val utc = utcNow()
         val remaining = if (arrived) 0.0 else arrival.remainingS(at, r.lengthM, utc)
         val step = r.steps.getOrNull(next).takeIf { !off && !arrived }
@@ -946,6 +982,10 @@ class Guidance(
         /** So late an instruction may begin at most, and so late it always may. */
         const val MOST_LATE_S = 2.5
         const val LEAST_LATE_S = 0.4
+        /** So long the names in [onward] are waited for. */
+        const val NAMES_WAIT_MS = 6000L
+        /** A turn further off isn't mentioned in it. */
+        const val WORTH_SAYING_M = 8000.0
         /** "Turn left." begins so long before the turn. */
         const val LAST_CALL_S = 3.0
         /** On foot positions are out by more than is walked in that time. */

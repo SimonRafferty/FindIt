@@ -32,7 +32,6 @@ import uk.co.findit.satnav.Ask
 import uk.co.findit.satnav.FindItViewModel
 import uk.co.findit.satnav.Why
 import uk.co.findit.satnav.Words
-import uk.co.findit.satnav.core.MotionState
 
 /** MAIN: what is mostly wanted, as on the search screen. */
 internal enum class Look { GO, MAIN, PLAIN, DANGER }
@@ -95,7 +94,7 @@ private fun AnswerButton(a: Answer, modifier: Modifier) {
 /** Whatever is being asked, over everything else. Never while moving: see [ChoiceStrip]. */
 @Composable
 fun Dialogs(model: FindItViewModel) {
-    if (model.motion == MotionState.MOVING) return
+    if (model.driving) return
     val planning = model.planning
     val trip = model.trip
     when (val ask = planning.ask) {
@@ -247,7 +246,7 @@ private fun unreachable(model: FindItViewModel, moving: Boolean): RouteChoice? {
                 stuck.fitsAlone -> Answer("Continue, no trailer") { trip.continueAnyway() }
                 stuck.result.canContinue ->
                     if (moving && limits > 2) {
-                        if (model.motion == MotionState.MOVING) Answer("Continue anyway", enabled = false, note = "Stop to see all $limits limits") {}
+                        if (model.driving) Answer("Continue anyway", enabled = false, note = "Stop to see all $limits limits") {}
                         else Answer("See all $limits limits") { trip.readAll() }
                     }
                     else Answer("Continue anyway") { trip.continueAnyway() }

@@ -81,6 +81,32 @@ class RoadLookup(
         }
     }
 
+    /**
+     * Which of these roads [costing] may not use, by their place in the list, whatever the direction: a footpath by bicycle, say.
+     * Asked in halves, because most of them usually are allowed.
+     */
+    fun barred(edges: List<Edge>, costing: String): Set<Int> {
+        val out = HashSet<Int>()
+        fun look(from: Int, to: Int) {
+            if (from >= to || passable(edges.subList(from, to), costing)) return
+            if (to - from == 1) { out.add(from); return }
+            val middle = (from + to) / 2
+            look(from, middle)
+            look(middle, to)
+        }
+        look(0, edges.size)
+        return out
+    }
+
+    private fun passable(edges: List<Edge>, costing: String): Boolean {
+        val line = edges.first().line + edges.drop(1).flatMap { it.line.drop(1) }
+        val length = Flat.length(line)
+        // The exact walk overflows the stack on a long piece: see [walkLeg].
+        if (line.size > PIECE_POINTS || length > pieceM) return false
+        val found = trace(line, "edge_walk", ANY_RULE, costing = costing) ?: return false
+        return abs(found.sumOf { Flat.length(it.line) } - length) < 2 + 0.02 * length
+    }
+
     /** Do these roads follow the whole piece, from its first point to its last without a hole? */
     private fun covers(edges: List<Edge>, piece: List<LatLon>, metres: Double): Boolean {
         val lines = edges.map { it.line }.filter { it.size > 1 }

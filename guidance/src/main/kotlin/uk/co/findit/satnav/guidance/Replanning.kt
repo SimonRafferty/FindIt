@@ -33,6 +33,8 @@ class ReplanRequest(
     val problem: RoadProblem? = null,
     /** The way the vehicle faces, also at a standstill. */
     private val facingDeg: Double? = null,
+    /** On a bicycle or on foot: see [GuidanceRoute.goOnS]. Then the first attempts lead on, and the last one may turn round. */
+    private val goOnS: Double? = null,
 ) {
     class Choice(val route: Route, val turnsRound: Boolean)
 
@@ -42,6 +44,14 @@ class ReplanRequest(
      * route"; it may be slow, so call this on the routing thread.
      */
     fun choose(plan: (Attempt) -> Route?): Choice? {
+        if (goOnS != null) {
+            // Turning round is only for when there is no way on at all, however long it is (the owner's wish) ...
+            val on = attempts.asSequence().filter { !it.mayTurnRound }.firstNotNullOfOrNull { a -> plan(a)?.takeUnless { turnsRound(it, attempts.first().headingDeg) } }
+            // ... or when the stop itself is just behind.
+            if (on != null && Flat.metres(from, on.legs.first().points.last()) > JUST_BEHIND_M) return Choice(on, false)
+            val any = attempts.firstOrNull { it.mayTurnRound }?.let(plan)
+            return if (on != null && (any == null || on.seconds <= any.seconds + goOnS)) Choice(on, false) else any?.let { Choice(it, turnsRound(it, facingDeg)) }
+        }
         var long: Choice? = null
         for (a in attempts) {
             val route = plan(a) ?: continue
@@ -58,6 +68,14 @@ class ReplanRequest(
     companion object {
         /** The way round what the driver has left may cost so much more than going back to it. */
         const val FAR_ROUND_S = 900.0
+        const val JUST_BEHIND_M = 100.0
+
+        /** For a bicycle or a walker: on ahead; on, with the road just behind shut; any way at all. */
+        fun leadingOn(at: LatLon, headingDeg: Double?, shut: List<Requests.Exclusion>): List<Attempt> = listOfNotNull(
+            headingDeg?.let { Attempt(it, shut, false) },
+            headingDeg?.let { Attempt(it, shut + Requests.Exclusion(at, ((it + 180) % 360).toInt()), false) },
+            Attempt(null, shut, true),
+        )
 
         /** Does it begin backwards, or double back on itself before the first stop? */
         fun turnsRound(route: Route, headingDeg: Double?): Boolean {

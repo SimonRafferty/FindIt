@@ -41,6 +41,8 @@ data class Trip(
     val exclusions: List<Requests.Exclusion> = emptyList(),
     /** With a [heading]: turn round when nothing leads on forwards. False: then there is no route. */
     val mayTurn: Boolean = true,
+    /** By bicycle: [start] may be on a footpath, which then leads to the nearest way where cycling is allowed. Only for a rider who has left the planned way: none is ever suggested unasked. */
+    val footpaths: Boolean = false,
     /** Look for a way round roads that are only slow, too: see [LivePlanner], which decides whether it is worth it. */
     val aroundSlow: Boolean = false,
     /** [start] is a stop on the way, the end of a lane, and not where the vehicle stands: a closed road there is no way out. */

@@ -437,7 +437,8 @@ object Requests {
         val o = JSONObject()
         if (!v.type.motor) {
             // "Shortest" is left out: it would undo the choice of quiet ways.
-            if (v.type == BaseType.WALKING) o.put("walking_speed", v.kmh)
+            // On foot the shortest way, whatever it is like: the owner's choice.
+            if (v.type == BaseType.WALKING) o.put("walking_speed", v.kmh).put("shortest", true)
             else o.put("bicycle_type", "Hybrid").put("cycling_speed", v.kmh).put("use_roads", if (v.quiet) QUIET else DIRECT)
             // A boat only where there is hardly another way: on foot the river buses in London are quicker than walking beside them.
             o.put("use_ferry", 0.0)

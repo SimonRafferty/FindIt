@@ -183,6 +183,19 @@ object ShareSheet {
         show(context, listOf(app), listOf(ShareProvider.offer(context, app, apk)))
     }
 
+    /** Gives [apk] to Android's own installer. False: there is none. */
+    fun install(context: Context, apk: File): Boolean {
+        val mime = "application/vnd.android.package-archive"
+        val link = ShareProvider.offer(context, Parcel(apk.name, mime, apk.length(), "FindIt") { out -> apk.inputStream().use { it.copyTo(out) } }, apk)
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(link, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            ShareProvider.withdraw(link)
+            false
+        }
+    }
+
     private fun show(context: Context, what: List<Parcel>, links: List<Uri>) {
         if (links.isEmpty()) return
         val send = Intent(if (links.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {

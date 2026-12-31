@@ -82,6 +82,16 @@ class GuidanceRoute(
 ) {
     /** Nobody has to be told where to turn round, or led on forwards: a bicycle or a walker just turns. */
     val turnsAnywhere: Boolean get() = nearness < 1
+    /** So far from the line it is somewhere else. Streets are closer together for someone on foot, and they are slow to get away from one. */
+    val leaveM: Double get() = if (nearness < 0.5) 22.0 else if (nearness < 1) 28.0 else 35.0
+    /** From the start it may leave a car park any way it likes for this far. */
+    val freeStartM: Double get() = if (nearness < 0.5) 30.0 else if (nearness < 1) 50.0 else 150.0
+    /** How near a stop it must be to count as reached, against a motor vehicle, which often can't get closer. */
+    val closeness: Double get() = if (nearness < 0.5) 0.4 else if (nearness < 1) 0.6 else 1.0
+    /** Looking for a place to park so near a stop isn't leaving the route. */
+    val parkingM: Double get() = if (nearness < 0.5) 25.0 else if (nearness < 1) 40.0 else 100.0
+    /** Near a stop, going on may take so many seconds more than turning back. Farther off it is always led on, see [ReplanRequest.choose]. */
+    val goOnS: Double? get() = if (nearness < 0.5) 240.0 else if (nearness < 1) 150.0 else null
     /** From this speed on, m/s, the direction of travel can be believed. */
     val surelyMps: Double get() = if (nearness < 0.5) 0.8 else 2.0
 
@@ -135,6 +145,17 @@ class GuidanceRoute(
         if (toM <= fromM) 0.0 else (measured.sumOf { maxOf(0.0, minOf(toM, it.toM) - maxOf(fromM, it.fromM)) } / (toM - fromM)).coerceIn(0.0, 1.0)
 
     fun laneAt(m: Double): LaneStretch? = lanes.firstOrNull { m >= it.fromM && m < it.toM }
+
+    /** What to call the road there; null: it has no name. */
+    fun nameAt(m: Double): RoadName? {
+        val names = roadAt(m)?.names ?: return null
+        val number = names.firstOrNull { NUMBER.matches(it) }
+        val name = names.firstOrNull { !NUMBER.matches(it) && !EUROPEAN.matches(it) }
+        return if (number == null && name == null) null else called(number, name)
+    }
+
+    /** On foot and by bicycle a street goes by its name, as on its own sign: numbers are on the signs for drivers. */
+    private fun called(number: String?, name: String?) = RoadName(number.takeIf { nearness == 1.0 || name == null }, name)
 
     fun roadAt(m: Double): RoadPiece? {
         if (roads.isEmpty()) return null
@@ -271,7 +292,7 @@ class GuidanceRoute(
         val number = names.firstOrNull { NUMBER.matches(it) }
         // European numbers aren't on British signs.
         val name = names.firstOrNull { !NUMBER.matches(it) && !EUROPEAN.matches(it) && it !in d.branches }
-        return if (number == null && name == null) d.branches.firstOrNull()?.let { RoadName(null, it) } else RoadName(number, name)
+        return if (number == null && name == null) d.branches.firstOrNull()?.let { RoadName(null, it) } else called(number, name)
     }
 
     internal companion object {
